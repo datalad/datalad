@@ -1211,6 +1211,7 @@ def test_push_custom_summary(path=None):
         assert_in("action summary:", cmo.out)
 
 
+@pytest.mark.ai_generated
 @with_tempfile
 def test_push_recorded_subds_commit_missing(path=None):
     # https://github.com/datalad/datalad/issues/7896
@@ -1228,5 +1229,7 @@ def test_push_recorded_subds_commit_missing(path=None):
 
     with pytest.raises(ValueError) as cme:
         ds.push(to="sib", recursive=True)
-    assert_in("Cannot push dataset {}".format(sub.path), str(cme.value))
-    assert_in(missing, str(cme.value))
+    msg = str(cme.value)
+    assert_in("Cannot push dataset {}".format(sub.path), msg)
+    assert_in(missing, msg)
+    assert_in("recorded for it in its parent dataset {}".format(ds.path), msg)
