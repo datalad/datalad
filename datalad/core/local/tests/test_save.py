@@ -1013,6 +1013,24 @@ def test_save_git_mv_fixup(path=None):
     assert_repo_status(ds.path)
 
 
+@pytest.mark.parametrize("target_dir", [".", "subdir"])
+def test_save_git_mv_then_unstaged_rename(tmp_path, target_dir):
+    ds = Dataset(tmp_path).create()
+    original = tmp_path / "subdir" / "foo"
+    original.parent.mkdir()
+    original.write_text("foocontent")
+    ds.save()
+
+    staged = Path(target_dir) / "intermediate"
+    final = ds.pathobj / target_dir / "final"
+    ds.repo.call_git(["mv", "subdir/foo", str(staged)])
+    (ds.pathobj / staged).rename(final)
+
+    assert_status("ok", ds.save())
+    assert final.read_text() == "foocontent"
+    assert_repo_status(ds.path)
+
+
 @with_tree(tree={'somefile': 'file content',
                  'subds': {'file_in_sub': 'other'}})
 def test_save_amend(dspath=None):
