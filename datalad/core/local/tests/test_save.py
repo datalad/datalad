@@ -1023,7 +1023,7 @@ def test_save_git_mv_then_unstaged_rename(tmp_path, target_dir):
 
     staged = Path(target_dir) / "intermediate"
     final = ds.pathobj / target_dir / "final"
-    ds.repo.call_git(["mv", "subdir/foo", str(staged)])
+    ds.repo.call_git(["mv", op.join("subdir", "foo"), str(staged)])
     (ds.pathobj / staged).rename(final)
 
     assert_status("ok", ds.save())
