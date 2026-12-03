@@ -335,7 +335,43 @@ class Push(Interface):
 
 
 
+def _check_recorded_subds_commits(dataset, recursive, recursion_limit):
+    """Raise if a subdataset lacks the commit its parent records for it
+
+    Only called after a diff failed, to turn git's "not a tree object" into
+    a message naming the missing commit and the dataset that records it.
+    """
+    for sub in dataset.subdatasets(
+            recursive=recursive,
+            recursion_limit=recursion_limit,
+            state='present',
+            result_renderer='disabled',
+            on_failure='ignore',
+            return_type='generator'):
+        sha = sub.get('gitshasum')
+        if not sha or sub.get('status') != 'ok':
+            continue
+        if not GitRepo(sub['path']).call_git_success(
+                ['cat-file', '-e', '{}^{{commit}}'.format(sha)]):
+            raise ValueError(
+                'Cannot push dataset {}: commit {} is not available in it, '
+                'but is the one recorded for it in its parent dataset {}'
+                .format(sub['path'], sha, sub['parentds']))
+
+
 def _datasets_since_(dataset, since, paths, recursive, recursion_limit):
+    """Generator"""
+    try:
+        yield from _diff_datasets_since_(
+            dataset, since, paths, recursive, recursion_limit)
+    except CommandError as exc:
+        if 'not a tree object' in (exc.stderr or ''):
+            _check_recorded_subds_commits(
+                dataset, recursive, recursion_limit)
+        raise
+
+
+def _diff_datasets_since_(dataset, since, paths, recursive, recursion_limit):
     """Generator"""
     # rely on diff() reporting sequentially across datasets
     cur_ds = None
