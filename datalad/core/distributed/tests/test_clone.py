@@ -649,11 +649,20 @@ def test_installationpath_from_url():
 
 def test_get_installationpath_from_url_current_dir():
     # https://github.com/datalad/datalad/issues/7889
-    # no IndexError; like git, no name is guessed from '.' or '..'
+    # no IndexError.  Like `git clone`, take the last path component as
+    # written, without normalizing it, so the "name" can be '.' or '..'
+    # (the clone then fails because that directory exists).  E.g. in a
+    # repository, `git clone sub/..` says "destination path '..' already
+    # exists", and `git clone ./` says "destination path '.' already exists".
     eq_(_get_installationpath_from_url('.'), '.')
     eq_(_get_installationpath_from_url('./'), '.')
     eq_(_get_installationpath_from_url('..'), '..')
+    # '..' is the last component, even though the path as a whole is '.'
     eq_(_get_installationpath_from_url('sub/..'), '..')
+    eq_(_get_installationpath_from_url('sub/.'), '.')
+    eq_(_get_installationpath_from_url('sub/./'), '.')
+    # an ordinary relative path still gives its last component
+    eq_(_get_installationpath_from_url('sub/dir/'), 'dir')
 
 
 # https://github.com/datalad/datalad/issues/3958

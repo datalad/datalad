@@ -3,6 +3,7 @@
 __docformat__ = 'restructuredtext'
 
 import logging
+import os
 import re
 from os.path import expanduser
 from pathlib import Path
@@ -346,9 +347,15 @@ def _get_installationpath_from_url(url):
             else:
                 path = path[-1]
     else:
-        parts = Path(url).parts
-        # Like git, do not guess a name for '.', '..' or 'sub/..'
-        path = parts[-1] if parts else '.'
+        # Like git, take the last component as written, without
+        # normalizing it: '.' -> '.', '..' -> '..', 'sub/..' -> '..',
+        # 'sub/.' -> '.'.  Path() drops '.' components, so handle them here.
+        stripped = str(url).rstrip('/' + os.sep)
+        if stripped == '.' or stripped.endswith(('/.', os.sep + '.')):
+            path = '.'
+        else:
+            parts = Path(url).parts
+            path = parts[-1] if parts else '.'
     if path.endswith('.git'):
         path = path[:-4]
     return path
