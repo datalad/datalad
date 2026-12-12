@@ -734,19 +734,22 @@ def test_diff_patch_pager(path=None):
                      **{'GIT_CONFIG_COUNT': '1',
                         'GIT_CONFIG_KEY_0': 'color.diff',
                         'GIT_CONFIG_VALUE_0': 'auto'}))
-        os.close(slave)
+        # Read while the command runs, and keep our end of the terminal open
+        # until we have everything: some systems (macOS) discard output
+        # which was not read by the time the last writer is gone
+        import select
         out = b''
-        # read until all writers are gone
+        done = False
         while True:
-            try:
-                chunk = os.read(master, 65536)
-            except OSError:
+            if select.select([master], [], [], 0 if done else 0.1)[0]:
+                out += os.read(master, 65536)
+            elif done:
                 break
-            if not chunk:
-                break
-            out += chunk
+            else:
+                done = proc.poll() is not None
         stderr = proc.communicate()[1]
     finally:
+        os.close(slave)
         os.close(master)
     out = out.decode().replace('\r\n', '\n')
     eq_(proc.returncode, 0, msg=stderr)
