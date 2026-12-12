@@ -14,6 +14,7 @@ __docformat__ = 'restructuredtext'
 
 import os
 import os.path as op
+import subprocess
 from unittest.mock import patch
 
 import pytest
@@ -661,16 +662,93 @@ def test_diff_patch(path=None):
     with patch.dict(os.environ, {'GIT_EXTERNAL_DIFF': 'echo CUSTOM'}):
         out = get_patch(fr=fr, to='HEAD', patch=True)
     assert_in('CUSTOM annexed.dat', out)
+    assert_in('CUSTOM p.txt', out)
     assert_not_in('a2 changed', out)
-    # and so does a diff driver assigned via gitattributes, but gets to see
-    # the annexed content
+    # including one that employs `git annex diffdriver` itself, be it set up
+    # via the environment or the configuration. It sees annexed content, and
+    # does not get in the way in a dataset without an annex
+    tool = "git annex diffdriver -- " \
+           "sh -c 'echo MINE $0; cat \"$4\" 2>/dev/null; :' --"
+    for env, cfg in (({'GIT_EXTERNAL_DIFF': tool}, {}),
+                     ({}, {'diff.external': tool})):
+        with patch.dict(os.environ, env), \
+                patch.dict(os.environ, {
+                    'GIT_CONFIG_COUNT': str(len(cfg)),
+                    **{f'GIT_CONFIG_KEY_{i}': k for i, k in enumerate(cfg)},
+                    **{f'GIT_CONFIG_VALUE_{i}': cfg[k]
+                       for i, k in enumerate(cfg)}}):
+            out = get_patch(fr=fr, to='HEAD', patch=True)
+        assert_in('MINE annexed.dat\na1\na2 changed\n', out)
+        assert_in('MINE ingit.txt\ni1\ni2\n', out)
+        assert_not_in('+a2 changed', out)
+        assert_in('+++ b/plain/p.txt\n@@ -1 +1,2 @@\n p1\n+p2', out)
+    # a diff driver assigned via gitattributes takes precedence, as with Git,
+    # and gets to see the annexed content
     sub.repo.set_gitattributes([('annexed.dat', {'diff': 'custom'})])
-    sub.config.set('diff.custom.command', "sh -c 'cat \"$4\"'", scope='local')
-    out = get_patch(patch=True)
-    assert_in('\na1\na2 changed\na3\n', out)
-    assert_not_in('+a3', out)
+    for driver in (
+            # (un)aware of git-annex
+            "sh -c 'cat \"$4\"'",
+            "git annex diffdriver -- sh -c 'cat \"$4\"' --",
+            # the setup from git-annex-diffdriver(1)
+            "git annex diffdriver --text"):
+        sub.config.set('diff.custom.command', driver, scope='local')
+        out = get_patch(patch=True)
+        assert_in('\n a1\n a2 changed\n+a3\n' if '--text' in driver
+                  else '\na1\na2 changed\na3\n', out)
+        eq_(out.count('a3'), 1)
     # but not one that merely comes with a dataset
     sub.config.unset('diff.custom.command', scope='local')
     sub.config.set('diff.custom.command', "sh -c 'cat \"$4\"'",
                    scope='branch')
     assert_in('+a3', get_patch(patch=True))
+
+
+@skip_if_on_windows
+@with_tempfile(mkdir=True)
+def test_diff_patch_pager(path=None):
+    # on a terminal the command line interface pipes the output of all `git
+    # diff` calls, and its own, through a single pager
+    import pty
+    ds = Dataset(path).create()
+    sub = ds.create('sub', annex=False, result_renderer='disabled')
+    create_tree(path, {'f.txt': 'f1\n', 'sub': {'s.txt': 's1\n'}})
+    ds.save(recursive=True)
+    # do not write through the symlink
+    os.unlink(op.join(path, 'f.txt'))
+    create_tree(path, {'f.txt': 'f2\n', 'untracked': '',
+                       'sub': {'s.txt': 's2\n'}})
+    script = op.join(path, '.git', 'pager.sh')
+    with open(script, 'w') as f:
+        f.write('echo PAGER-START; sed -e "s/^/| /"; echo PAGER-END\n')
+    master, slave = pty.openpty()
+    try:
+        proc = subprocess.run(
+            ['datalad', 'diff', '-r', '-p'], cwd=path, stdout=slave,
+            stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+            env=dict(os.environ, GIT_PAGER='sh ' + script, TERM='xterm',
+                     **{'GIT_CONFIG_COUNT': '1',
+                        'GIT_CONFIG_KEY_0': 'color.diff',
+                        'GIT_CONFIG_VALUE_0': 'auto'}))
+        os.close(slave)
+        out = b''
+        while True:
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+    finally:
+        os.close(master)
+    out = out.decode().replace('\r\n', '\n')
+    eq_(proc.returncode, 0, msg=proc.stderr)
+    # one pager for it all
+    eq_(out.count('PAGER-START'), 1)
+    ok_(out.startswith('PAGER-START\n| '))
+    ok_(out.endswith('PAGER-END\n'))
+    # Git colors, because it knows about the pager
+    assert_in('\x1b[32m+', out)
+    for line in ('+++ b/f.txt', '+f2', '+++ b/sub/s.txt', 's2'):
+        assert_in(line, out)
+    assert_in('| untracked: untracked (file)', out)

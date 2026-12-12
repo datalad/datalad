@@ -98,8 +98,9 @@ class Diff(Interface):
     gitattributes gets to see annexed content too. If an external diff
     program is already configured (GIT_EXTERNAL_DIFF or diff.external), it
     is used as is for all files, and should invoke `git annex diffdriver`
-    itself where desired. Untracked files have no content diff and remain
-    reported by name.
+    itself where desired (in a dataset without an annex, where
+    `git annex diffdriver` cannot run, Git's own diff is used instead).
+    Untracked files have no content diff and remain reported by name.
     """
     # make the custom renderer the default one, as the global default renderer
     # does not yield meaningful output for this command
@@ -261,16 +262,8 @@ def _get_patch_cmds(repo, fr, to, paths, annexed, prefix, opts):
         *([to] if to else []),
         '--',
     ]
-    native = [cmd + diff + paths]
-    if not annexed or '--no-ext-diff' in opts \
-            or 'GIT_EXTERNAL_DIFF' in os.environ:
-        # nothing annexed, or the user is in charge of how to look at it
-        return native
-    if sum(len(p) + 20 for p in annexed) > CMD_MAX_ARG // 2:
-        lgr.warning(
-            'Too many changed annexed files (%i) in %s to look into their '
-            'content', len(annexed), repo)
-        return native
+    if '--no-ext-diff' in opts:
+        return [cmd + diff + paths]
     # diff drivers a user has configured. Ask Git, and not the ConfigManager:
     # it would also report from a .datalad/config committed by anyone
     try:
@@ -282,8 +275,26 @@ def _get_patch_cmds(repo, fr, to, paths, annexed, prefix, opts):
     except CommandError:
         # nothing configured
         drivers = {}
-    if drivers.pop('diff.external', None):
-        return native
+    external = os.environ.get('GIT_EXTERNAL_DIFF') \
+        or drivers.pop('diff.external', None)
+    if external:
+        # the user is in charge of how to look at any file, annexed or not
+        if 'diffdriver' in external:
+            # help `git annex diffdriver`: it refuses to run without an
+            # annex, and has no idea what to do with a rename
+            diff.insert(
+                -1,
+                '--no-renames'
+                if getattr(repo, 'is_initialized', lambda: False)()
+                else '--no-ext-diff')
+        return [cmd + diff + paths]
+    if not annexed:
+        return [cmd + diff + paths]
+    if sum(len(p) + 20 for p in annexed) > CMD_MAX_ARG // 2:
+        lgr.warning(
+            'Too many changed annexed files (%i) in %s to look into their '
+            'content', len(annexed), repo)
+        return [cmd + diff + paths]
     color = [o for o in opts
              if o == '--no-color' or o.split('=')[0] == '--color']
     color = 'auto' if not color or color[-1] == '--color=auto' \
@@ -296,11 +307,12 @@ def _get_patch_cmds(repo, fr, to, paths, annexed, prefix, opts):
     for var, val in drivers.items():
         if 'diffdriver' not in val and ' -- ' not in val:
             annex_cmd += ['-c', f'{var}=git annex diffdriver -- {val} --']
+    native = cmd + diff + (paths or ['.']) \
+        + [f':(exclude,literal){p}' for p in annexed]
     # a rename has more arguments than `git annex diffdriver` accepts
     diff.insert(-1, '--no-renames')
     return [
-        native[0][:-len(paths) or None] + (paths or ['.'])
-        + [f':(exclude,literal){p}' for p in annexed],
+        native,
         annex_cmd + diff + [f':(literal){p}' for p in annexed],
     ]
 
