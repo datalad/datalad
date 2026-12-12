@@ -37,6 +37,7 @@ from datalad.tests.utils_pytest import (
     OBSCURE_FILENAME,
     SkipTest,
     assert_in,
+    assert_not_in,
     assert_raises,
     assert_repo_status,
     assert_result_count,
@@ -49,6 +50,9 @@ from datalad.tests.utils_pytest import (
     known_failure_githubci_win,
     neq_,
     ok_,
+    skip_if_adjusted_branch,
+    skip_if_on_windows,
+    swallow_outputs,
     with_tempfile,
 )
 from datalad.utils import Path
@@ -540,3 +544,133 @@ def test_diff_fr_none_one_get_content_annexinfo_call(path=None):
     with patch.object(AnnexRepo, "get_content_annexinfo") as gca:
         res = ds.diff(fr=None, to="HEAD", annex="all", result_renderer='disabled')
         eq_(gca.call_count, 1)
+
+
+# the driver for annexed content needs a POSIX shell and diff(1)
+@skip_if_on_windows
+# hexshas and typechanges get in the way of the assertions
+@skip_if_adjusted_branch
+@with_tempfile(mkdir=True)
+def test_diff_patch(path=None):
+    _rr = dict(result_renderer='disabled')
+    ds = Dataset(path).create()
+    sub = ds.create('sub', **_rr)
+    plain = ds.create('plain', annex=False, **_rr)
+    sub.repo.set_gitattributes([('ingit.txt', {'annex.largefiles': 'nothing'})])
+    create_tree(path, {
+        'sub': {
+            'annexed.dat': 'a1\na2\n',
+            'gone.dat': 'g1\n',
+            'ingit.txt': 'i1\n',
+            'binary.dat': 'b\0001',
+            'renamed.dat': 'r1\n',
+        },
+        'plain': {'p.txt': 'p1\n'},
+    })
+    ds.save(recursive=True)
+    fr = ds.repo.get_hexsha()
+    sub.unlock(**_rr)
+    sub.repo.call_git(['mv', 'renamed.dat', 'moved.dat'])
+    create_tree(path, {
+        'sub': {
+            'annexed.dat': 'a1\na2 changed\n',
+            'gone.dat': 'g1 changed\n',
+            'ingit.txt': 'i1\ni2\n',
+            'binary.dat': 'b\0002',
+            'added.dat': 'new\n',
+        },
+        'plain': {'p.txt': 'p1\np2\n'},
+    })
+    ds.save(recursive=True)
+    sub.drop('gone.dat', reckless='kill', **_rr)
+    # unsaved modification
+    sub.unlock('annexed.dat', **_rr)
+    create_tree(path, {'sub': {'annexed.dat': 'a1\na2 changed\na3\n',
+                               'untracked': ''}})
+
+    def get_patch(**kwargs):
+        with swallow_outputs() as cmo:
+            ds.diff(recursive=True, result_renderer='tailored', **kwargs)
+            return cmo.out
+
+    # by default there is no content diff, and no additional records
+    res = ds.diff(recursive=True, **_rr)
+    assert not any('patch_cmds' in r for r in res)
+    assert_not_in('diff --git', get_patch())
+
+    # not rendered: one record per dataset with changes
+    res = ds.diff(fr=fr, to='HEAD', recursive=True, patch=True,
+                  **_rr)
+    assert_status('ok', res)
+    eq_([r['path'] for r in res if 'patch_cmds' in r],
+        [ds.path, plain.path, sub.path])
+
+    # saved changes; one patch with all paths relative to the superdataset
+    out = get_patch(fr=fr, to='HEAD', patch=True)
+    assert_in('+Subproject commit ' + sub.repo.get_hexsha(), out)
+    # plain Git repository
+    assert_in('--- a/plain/p.txt\n+++ b/plain/p.txt\n@@ -1 +1,2 @@\n p1\n+p2',
+              out)
+    # file in Git in a repository with an annex is left to Git entirely
+    assert_in('diff --git a/sub/ingit.txt b/sub/ingit.txt\nindex ', out)
+    assert_in('+++ b/sub/ingit.txt\n@@ -1 +1,2 @@\n i1\n+i2', out)
+    # content of annexed files
+    assert_in(
+        'diff --git a/sub/annexed.dat b/sub/annexed.dat\n'
+        '--- a/sub/annexed.dat\n+++ b/sub/annexed.dat\n'
+        '@@ -1,2 +1,2 @@\n a1\n-a2\n+a2 changed\n',
+        out)
+    assert_in('--- /dev/null\n+++ b/sub/added.dat\n@@ -0,0 +1 @@\n+new', out)
+    assert_in('Binary files a/sub/binary.dat and b/sub/binary.dat differ', out)
+    # no content, all we can show are the keys
+    assert_in('+++ b/sub/gone.dat\n@@ annexed content is not available @@\n'
+              '-', out)
+    assert_not_in('+g1 changed', out)
+    # a rename is reported as a removal and an addition
+    assert_in('+++ b/sub/moved.dat\n@@ -0,0 +1 @@\n+r1', out)
+    # nothing was reported twice
+    eq_(out.count('diff --git '), 10)
+
+    # unsaved changes, and untracked files are still reported
+    out = get_patch(patch=True)
+    assert_in('--- a/sub/annexed.dat\n+++ b/sub/annexed.dat\n'
+              '@@ -1,2 +1,3 @@\n a1\n a2 changed\n+a3\n', out)
+    assert_in('untracked', out)
+    # and nothing else, in particular nothing on `sub` being modified
+    eq_(out.count('diff --git '), 1)
+
+    # git-diff options and path constraints
+    out = get_patch(fr=fr, to='HEAD', patch='-U0 --no-ext-diff',
+                    path=op.join(path, 'sub', 'annexed.dat'))
+    eq_(out.count('diff --git '), 1)
+    assert_in('annex/objects', out)
+    assert_not_in('a2 changed', out)
+    out = get_patch(fr=fr, to='HEAD', patch=['--stat'])
+    assert_in('p.txt', out)
+    assert_not_in('diff --git', out)
+    # a sole --patch on the command line can swallow a path
+    assert_raises(ValueError, ds.diff, patch='plain', **_rr)
+    with patch('datalad.get_apimode', return_value='cmdline'):
+        out = get_patch(fr=fr, to='HEAD',
+                        patch=op.join(path, 'plain', 'p.txt'))
+    eq_(out.count('diff --git '), 1)
+    assert_in('+p2', out)
+    eq_(ds.diff(patch=False, **_rr), ds.diff(**_rr))
+
+    # an external diff tool configured by a user stays in charge
+    with patch.dict(os.environ, {'GIT_EXTERNAL_DIFF': 'echo CUSTOM'}):
+        out = get_patch(fr=fr, to='HEAD', patch=True)
+    assert_in('CUSTOM annexed.dat', out)
+    assert_not_in('a2 changed', out)
+    # and so does a diff driver assigned via gitattributes, but gets to see
+    # the annexed content
+    sub.repo.set_gitattributes([('annexed.dat', {'diff': 'custom'})])
+    sub.config.set('diff.custom.command', "sh -c 'cat \"$4\"'", scope='local')
+    out = get_patch(patch=True)
+    assert_in('\na1\na2 changed\na3\n', out)
+    assert_not_in('+a3', out)
+    # but not one that merely comes with a dataset
+    sub.config.unset('diff.custom.command', scope='local')
+    sub.config.set('diff.custom.command', "sh -c 'cat \"$4\"'",
+                   scope='branch')
+    assert_in('+a3', get_patch(patch=True))
