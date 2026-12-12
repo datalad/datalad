@@ -16,6 +16,7 @@ import logging
 import os
 import os.path as op
 import subprocess
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -781,20 +782,22 @@ def test_diff_patch_render(path=None):
 
     stdout = Mock(**{'fileno.return_value': 1, 'isatty.return_value': True})
     registered = []
+    # a pager which any shell can start: swallows it all
+    devnull = '"%s" -c "import sys; sys.stdin.buffer.read()"' % sys.executable
     with patch.object(mod, '_pager', None), \
             patch.object(mod.sys, 'stdout', stdout), \
             patch.object(mod.os, 'dup2') as dup2, \
             patch.object(mod.atexit, 'register', registered.append), \
             patch.object(mod.datalad, 'get_apimode',
                          return_value='cmdline'), \
-            patch.dict(os.environ, {'GIT_PAGER': 'cat >/dev/null'}):
+            patch.dict(os.environ, {'GIT_PAGER': devnull}):
         os.environ.pop('GIT_PAGER_IN_USE', None)
         os.environ.pop('LESS', None)
         mod._render_patch(path, cmd('first'))
         ok_(was_run('first'))
         # a pager was started with Git's defaults, and took over stdout
         pager = mod._pager
-        eq_(pager.args, 'cat >/dev/null')
+        eq_(pager.args, devnull)
         dup2.assert_called_once_with(pager.stdin.fileno(), 1)
         eq_(os.environ['GIT_PAGER_IN_USE'], 'true')
         ok_(stdout.flush.called)
