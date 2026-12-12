@@ -12,6 +12,7 @@
 
 __docformat__ = 'restructuredtext'
 
+import logging
 import os
 import os.path as op
 import subprocess
@@ -31,7 +32,10 @@ from datalad.cmd import (
 )
 from datalad.consts import PRE_INIT_COMMIT_SHA
 from datalad.distribution.dataset import Dataset
-from datalad.support.exceptions import NoDatasetFound
+from datalad.support.exceptions import (
+    CommandError,
+    NoDatasetFound,
+)
 from datalad.tests.utils_pytest import (
     DEFAULT_BRANCH,
     FILESYSTEM_SUPPORTS_UTF8,
@@ -53,6 +57,7 @@ from datalad.tests.utils_pytest import (
     ok_,
     skip_if_adjusted_branch,
     skip_if_on_windows,
+    swallow_logs,
     swallow_outputs,
     with_tempfile,
 )
@@ -722,7 +727,7 @@ def test_diff_patch_pager(path=None):
         f.write('echo PAGER-START; sed -e "s/^/| /"; echo PAGER-END\n')
     master, slave = pty.openpty()
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             ['datalad', 'diff', '-r', '-p'], cwd=path, stdout=slave,
             stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
             env=dict(os.environ, GIT_PAGER='sh ' + script, TERM='xterm',
@@ -731,6 +736,7 @@ def test_diff_patch_pager(path=None):
                         'GIT_CONFIG_VALUE_0': 'auto'}))
         os.close(slave)
         out = b''
+        # read until all writers are gone
         while True:
             try:
                 chunk = os.read(master, 65536)
@@ -739,10 +745,11 @@ def test_diff_patch_pager(path=None):
             if not chunk:
                 break
             out += chunk
+        stderr = proc.communicate()[1]
     finally:
         os.close(master)
     out = out.decode().replace('\r\n', '\n')
-    eq_(proc.returncode, 0, msg=proc.stderr)
+    eq_(proc.returncode, 0, msg=stderr)
     # one pager for it all
     eq_(out.count('PAGER-START'), 1)
     ok_(out.startswith('PAGER-START\n| '))
@@ -752,3 +759,121 @@ def test_diff_patch_pager(path=None):
     for line in ('+++ b/f.txt', '+f2', '+++ b/sub/s.txt', 's2'):
         assert_in(line, out)
     assert_in('| untracked: untracked (file)', out)
+
+
+@with_tempfile(mkdir=True)
+def test_diff_patch_render(path=None):
+    # the pieces of the patch renderer that need a terminal, without one
+    from unittest.mock import Mock
+
+    from datalad.core.local import diff as mod
+
+    def cmd(name, fail=False):
+        # a "git diff" that leaves a trace, and optionally fails
+        return ['git', 'config', '--file', op.join(path, name)] \
+            + (['--get', 'not.there'] if fail else ['was.run', 'yes'])
+
+    def was_run(name):
+        return op.exists(op.join(path, name))
+
+    stdout = Mock(**{'fileno.return_value': 1, 'isatty.return_value': True})
+    registered = []
+    with patch.object(mod, '_pager', None), \
+            patch.object(mod.sys, 'stdout', stdout), \
+            patch.object(mod.os, 'dup2') as dup2, \
+            patch.object(mod.atexit, 'register', registered.append), \
+            patch.object(mod.datalad, 'get_apimode',
+                         return_value='cmdline'), \
+            patch.dict(os.environ, {'GIT_PAGER': 'cat >/dev/null'}):
+        os.environ.pop('GIT_PAGER_IN_USE', None)
+        os.environ.pop('LESS', None)
+        mod._render_patch(path, cmd('first'))
+        ok_(was_run('first'))
+        # a pager was started with Git's defaults, and took over stdout
+        pager = mod._pager
+        eq_(pager.args, 'cat >/dev/null')
+        dup2.assert_called_once_with(pager.stdin.fileno(), 1)
+        eq_(os.environ['GIT_PAGER_IN_USE'], 'true')
+        ok_(stdout.flush.called)
+        # there is only one
+        mod._render_patch(path, cmd('second'))
+        ok_(was_run('second'))
+        ok_(mod._pager is pager)
+        eq_(dup2.call_count, 1)
+        # a failure is a failure
+        assert_raises(CommandError, mod._render_patch, path,
+                      cmd('failed', fail=True))
+        # at exit we wait for the pager, whatever happened to stdout
+        eq_(len(registered), 1)
+        stdout.flush.side_effect = BrokenPipeError
+        ok_(pager.poll() is None)
+        # do not close the real thing (only here: subprocess needs os.close)
+        with patch.object(mod.os, 'close') as close:
+            registered[0]()
+        close.assert_called_once_with(1)
+        eq_(pager.poll(), 0)
+        stdout.flush.side_effect = None
+        # no pager anymore (e.g., the user quit it): nothing is run
+        mod._render_patch(path, cmd('third'))
+        ok_(not was_run('third'))
+        # pager quit while a diff was running: its failure is not reported
+        mod._pager = Mock(**{'poll.side_effect': [None, 0]})
+        mod._render_patch(path, cmd('failed', fail=True))
+        # still running: it is
+        mod._pager = Mock(**{'poll.return_value': None})
+        assert_raises(CommandError, mod._render_patch, path,
+                      cmd('failed', fail=True))
+
+    # no pager wanted, or needed
+    for env, apimode, isatty in (
+            ({'GIT_PAGER': 'cat'}, 'cmdline', True),
+            ({'GIT_PAGER': 'false'}, 'python', True),
+            ({'GIT_PAGER': 'false'}, 'cmdline', False)):
+        stdout = Mock(**{'fileno.return_value': 1,
+                         'isatty.return_value': isatty})
+        with patch.object(mod, '_pager', None), \
+                patch.object(mod.sys, 'stdout', stdout), \
+                patch.object(mod.os, 'dup2') as dup2, \
+                patch.object(mod.datalad, 'get_apimode',
+                             return_value=apimode), \
+                patch.dict(os.environ, env):
+            mod._render_patch(path, cmd('nopager' + apimode + str(isatty)))
+            ok_(was_run('nopager' + apimode + str(isatty)))
+            ok_(not mod._pager)
+            ok_(not dup2.called)
+
+    # stdout is not the process' stdout, or not a file at all: relay
+    show = ['git', 'config', '--file', op.join(path, 'first'), 'was.run']
+    with patch.object(mod, '_pager', None), swallow_outputs() as cmo:
+        # swallow_outputs() comes with a file of its own
+        mod._render_patch(path, show)
+        eq_(cmo.out, 'yes\n')
+    with patch.object(mod, '_pager', None), swallow_outputs() as cmo:
+        stdout = Mock(**{'fileno.side_effect': ValueError})
+        with patch.object(mod.sys, 'stdout', stdout):
+            mod._render_patch(path, show)
+        ok_(stdout.write.called or cmo.out == 'yes\n')
+
+
+@skip_if_on_windows
+@with_tempfile(mkdir=True)
+def test_diff_patch_many_annexed(path=None):
+    from datalad.core.local import diff as mod
+    ds = Dataset(path).create()
+    create_tree(path, {'a.dat': 'a1\n', 'ingit.txt': 'i1\n'})
+    ds.repo.set_gitattributes([('ingit.txt', {'annex.largefiles': 'nothing'})])
+    ds.save()
+    ds.unlock('a.dat', result_renderer='disabled')
+    create_tree(path, {'a.dat': 'a2\n', 'ingit.txt': 'i2\n'})
+    kwargs = dict(patch=True, result_renderer='disabled')
+    eq_([len(r['patch_cmds']) for r in ds.diff(**kwargs)
+         if 'patch_cmds' in r], [2])
+    # more than fits on a command line: do not look into annexed content
+    with patch.object(mod, 'CMD_MAX_ARG', 10), \
+            swallow_logs(new_level=logging.WARNING) as cml:
+        res = [r for r in ds.diff(**kwargs) if 'patch_cmds' in r]
+        assert_in('Too many changed annexed files (1)', cml.out)
+    eq_(len(res), 1)
+    eq_(res[0]['patch_cmds'],
+        [['git', '--no-pager', 'diff', '--submodule=short',
+          '--src-prefix=a/', '--dst-prefix=b/', 'HEAD', '--']])
