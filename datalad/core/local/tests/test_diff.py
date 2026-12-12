@@ -762,7 +762,8 @@ def test_diff_patch_pager(path=None):
     assert_in('\x1b[32m+', out)
     for line in ('+++ b/f.txt', '+f2', '+++ b/sub/s.txt', 's2'):
         assert_in(line, out)
-    assert_in('| untracked: untracked (file)', out)
+    # (macOS' diff resets the color only after the end of the line before)
+    assert_in('| untracked: untracked (file)', out.replace('\x1b[m', ''))
 
 
 @with_tempfile(mkdir=True)
