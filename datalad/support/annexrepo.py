@@ -3781,7 +3781,7 @@ class AnnexRepo(GitRepo, RepoInterface):
             commit_cmd = ["commit-tree", corresponding_branch + "^{tree}"]
             if old_parent:
                 commit_cmd.extend(["-p", old_parent])
-            with commit_message_options(msg) as msg_opts:
+            with commit_message_options(msg, self) as msg_opts:
                 out, _ = self._call_git(
                     commit_cmd + msg_opts, env=new_env, read_only=False)
             new_sha = out.strip()
