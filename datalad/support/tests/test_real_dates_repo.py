@@ -90,6 +90,14 @@ def test_decrypt_dates(tmp=None):
     res = ds.decrypt_dates(key_file, result_renderer="disabled")
     eq_(len(res), 2)  # new dataset + save
     assert all(r["status"] == "ok" and r["real_date"] > "2020" and r["fake_date"] < "2010" for r in res)
+    # a single revision, without touching the checkout
+    head = ds.repo.get_hexsha()
+    res = ds.decrypt_dates(key_file, revs=["HEAD~1"], result_renderer="disabled")
+    eq_([r["commit"] for r in res], [ds.repo.get_hexsha("HEAD~1")])
+    eq_(ds.repo.get_hexsha(), head)
+    # only that revision, not its history
+    res = ds.decrypt_dates(key_file, revs=["HEAD"], no_walk=True, result_renderer="disabled")
+    eq_([r["commit"] for r in res], [head])
     # a key for another dataset: reported, not fatal
     other = key_file + ".other"
     decrypt_dates(other, generate_key=True, result_renderer="disabled")

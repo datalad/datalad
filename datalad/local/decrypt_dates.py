@@ -99,6 +99,22 @@ class DecryptDates(Interface):
             metavar="PATH",
             doc="""File with the base64 private key.""",
             constraints=EnsureStr()),
+        revs=Parameter(
+            args=("--rev",),
+            dest="revs",
+            action="append",
+            metavar="REVISION",
+            doc="""Report the commits reachable from [PY: these revisions
+            PY][CMD: REVISION CMD], e.g. a commit, branch or tag. Nothing is
+            checked out. Any revision specification supported by :command:`git
+            log`, including flags like --branches, can be used. By default,
+            all refs are searched.[CMD:  This option can be given multiple
+            times. CMD]"""),
+        no_walk=Parameter(
+            args=("--no-walk",),
+            action="store_true",
+            doc="""Report only the given revisions themselves, not the commits
+            in their history."""),
         generate_key=Parameter(
             args=("--generate-key",),
             action="store_true",
@@ -109,7 +125,7 @@ class DecryptDates(Interface):
     @staticmethod
     @datasetmethod(name='decrypt_dates')
     @eval_results
-    def __call__(key_file, *, dataset=None, generate_key=False):
+    def __call__(key_file, *, dataset=None, revs=None, no_walk=False, generate_key=False):
         key_file = Path(key_file)
         if generate_key:
             privkey, pubkey = real_dates.generate_keypair()
@@ -121,7 +137,8 @@ class DecryptDates(Interface):
 
         privkey = key_file.read_text().strip()
         repo = require_dataset(dataset, check_installed=True, purpose="decrypt dates").repo
-        for line in repo.call_git_items_(["log", "--all", "--format=%H%x1f%aI%x1f%B%x1e"],
+        for line in repo.call_git_items_(["log", "--format=%H%x1f%aI%x1f%B%x1e"] + (["--no-walk"] if no_walk else [])
+                                         + (revs or ["--all"]) + ["--"],
                                          sep="\x1e", read_only=True):
             if not line.strip():  # newline git adds after the last record
                 continue
