@@ -103,6 +103,9 @@ def test_decrypt_dates(tmp=None):
     decrypt_dates(other, generate_key=True, result_renderer="disabled")
     res = ds.decrypt_dates(other, result_renderer="disabled", on_failure="ignore")
     eq_({r["status"] for r in res}, {"impossible"})
+    # a missing key file is an error result, not a crash
+    res = decrypt_dates(None, dataset=ds, result_renderer="disabled", on_failure="ignore")
+    eq_([r["status"] for r in res], ["error"])
     # never overwrite a key
     import pytest
     with pytest.raises(FileExistsError):

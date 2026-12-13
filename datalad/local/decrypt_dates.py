@@ -23,6 +23,7 @@ from datalad.interface.base import (
     eval_results,
 )
 from datalad.interface.results import get_status_dict
+from datalad.interface.utils import generic_result_renderer
 from datalad.support import real_dates
 from datalad.support.constraints import (
     EnsureNone,
@@ -86,6 +87,8 @@ class DecryptDates(Interface):
             ui.message(res["pubkey"])
         elif res["status"] == "ok":
             ui.message("{commit} {fake_date} {real_date}".format(**res))
+        else:
+            generic_result_renderer(res)
 
     _params_ = dict(
         dataset=Parameter(
@@ -126,6 +129,9 @@ class DecryptDates(Interface):
     @datasetmethod(name='decrypt_dates')
     @eval_results
     def __call__(key_file, *, dataset=None, revs=None, no_walk=False, generate_key=False):
+        if key_file is None:
+            yield get_status_dict("decrypt_dates", status="error", message="--key-file is required")
+            return
         key_file = Path(key_file)
         if generate_key:
             privkey, pubkey = real_dates.generate_keypair()
