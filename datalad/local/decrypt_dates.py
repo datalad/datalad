@@ -101,7 +101,7 @@ class DecryptDates(Interface):
             args=("--key-file",),
             metavar="PATH",
             doc="""File with the base64 private key.""",
-            constraints=EnsureStr()),
+            constraints=EnsureStr() | EnsureNone()),
         revs=Parameter(
             args=("--rev",),
             dest="revs",
@@ -128,7 +128,7 @@ class DecryptDates(Interface):
     @staticmethod
     @datasetmethod(name='decrypt_dates')
     @eval_results
-    def __call__(key_file, *, dataset=None, revs=None, no_walk=False, generate_key=False):
+    def __call__(*, key_file=None, dataset=None, revs=None, no_walk=False, generate_key=False):
         if key_file is None:
             yield get_status_dict("decrypt_dates", status="error", message="--key-file is required")
             return
