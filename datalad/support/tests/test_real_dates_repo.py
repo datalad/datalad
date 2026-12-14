@@ -30,8 +30,17 @@ from datalad.support.real_dates import (  # noqa: E402
 )
 
 
-def _msg(ds, rev="HEAD"):
-    return ds.repo.format_commit("%B", rev)
+def _tip(ds):
+    """The branch holding the dataset's own commits
+
+    On a managed (adjusted) branch, as always on crippled filesystems such as
+    on Windows, HEAD is a commit made by git-annex, without a trailer.
+    """
+    return ds.repo.get_corresponding_branch() or ds.repo.get_active_branch()
+
+
+def _msg(ds, rev=None):
+    return ds.repo.format_commit("%B", rev or _tip(ds))
 
 
 @with_tempfile(mkdir=True)
@@ -74,8 +83,7 @@ def test_create_flag(path=None):
     ds = Dataset(path).create(fake_dates=True, encrypt_dates=pub)
     eq_(ds.config.get("datalad.encrypted-dates.pubkey"), pub)
     # even the initial commit has it
-    root = ds.repo.call_git_oneline(["rev-list", "--max-parents=0", "HEAD"])
-    assert decrypt_trailer(_msg(ds, root), priv)
+    assert decrypt_trailer(_msg(ds), priv)
 
 
 @with_tempfile(mkdir=True)
@@ -91,13 +99,13 @@ def test_decrypt_dates(tmp=None):
     eq_(len(res), 2)  # new dataset + save
     assert all(r["status"] == "ok" and r["real_date"] > "2020" and r["fake_date"] < "2010" for r in res)
     # a single revision, without touching the checkout
-    head = ds.repo.get_hexsha()
-    res = ds.decrypt_dates(key_file=key_file, revs=["HEAD~1"], result_renderer="disabled")
-    eq_([r["commit"] for r in res], [ds.repo.get_hexsha("HEAD~1")])
+    head, tip = ds.repo.get_hexsha(), _tip(ds)
+    res = ds.decrypt_dates(key_file=key_file, revs=[tip + "~1"], result_renderer="disabled")
+    eq_([r["commit"] for r in res], [ds.repo.get_hexsha(tip + "~1")])
     eq_(ds.repo.get_hexsha(), head)
     # only that revision, not its history
-    res = ds.decrypt_dates(key_file=key_file, revs=["HEAD"], no_walk=True, result_renderer="disabled")
-    eq_([r["commit"] for r in res], [head])
+    res = ds.decrypt_dates(key_file=key_file, revs=[tip], no_walk=True, result_renderer="disabled")
+    eq_([r["commit"] for r in res], [ds.repo.get_hexsha(tip)])
     # a key for another dataset: reported, not fatal
     other = key_file + ".other"
     decrypt_dates(key_file=other, generate_key=True, result_renderer="disabled")
