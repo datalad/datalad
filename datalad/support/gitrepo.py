@@ -82,6 +82,7 @@ from datalad.dataset.gitrepo import (
 )
 from datalad.dochelpers import single_or_plural
 from datalad.log import log_progress
+from datalad.support import real_dates
 from datalad.support.due import (
     Doi,
     due,
@@ -397,18 +398,21 @@ def _prune_deeper_repos(repos: list[Path]) -> list[Path]:
 
 
 @contextmanager
-def commit_message_options(msg: Optional[str]) -> Iterator[list[str]]:
+def commit_message_options(msg: Optional[str], repo: Optional["GitRepo"] = None) -> Iterator[list[str]]:
     """Provide options to pass commit message `msg` to git
 
     A short single-line message is given as `-m <msg>`, which keeps it visible
     in logged commands.  Any other is given as `-F <file>` with a temporary
     file, because a single command line argument is limited in length (128KiB
     on Linux), which a commit message listing many files, e.g. a `run` record,
-    can exceed.  For no message (None), there are no options.
+    can exceed.  For no message (None), there are no options.  With `repo`
+    configured to encrypt dates, the message gets a "Real-Date" trailer.
     """
     if msg is None:
         yield []
         return
+    if repo is not None and repo.real_dates_pubkey:
+        msg = real_dates.with_trailer(msg, repo.real_dates_pubkey)
     if '\n' not in msg and len(msg) <= 80:
         yield ['-m', msg]
         return
@@ -1437,6 +1441,12 @@ class GitRepo(CoreGitRepo):
         # this turned into a private property of the CoreGitRepo
         return self._fake_dates_enabled
 
+    @property
+    def real_dates_pubkey(self) -> Optional[str]:
+        """Public key to encrypt the real date of commits to, if configured
+        """
+        return self.cfg.get("datalad.encrypted-dates.pubkey")
+
     def add_fake_dates(self, env):
         # was renamed in CoreGitRepo
         return self.add_fake_dates_to_env(env)
@@ -1477,6 +1487,9 @@ class GitRepo(CoreGitRepo):
             options += ["--date", date]
 
         orig_msg = msg
+        if not msg and self.real_dates_pubkey and '--amend' in options:
+            # reuse the old message, to have the trailer updated
+            msg = self.format_commit("%B", "HEAD")
         if not msg:
             if '--amend' in options:
                 if '--no-edit' not in options:
@@ -1508,7 +1521,7 @@ class GitRepo(CoreGitRepo):
         # store pre-commit state to be able to check if anything was committed
         try:
             # no message option when amending without a new message
-            with commit_message_options(msg or None) as msg_opts:
+            with commit_message_options(msg or None, self) as msg_opts:
                 # Note: call_git operates via joining call_git_items_ and that one wipes out
                 # .stdout from exception and collects/repopulates stderr only. Let's use
                 # _call_git which returns both outputs and collects/re-populates both stdout

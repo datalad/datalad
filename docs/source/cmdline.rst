@@ -106,6 +106,7 @@ Helpers and support utilities
    datalad clean: Remove temporary left-overs of DataLad operations <generated/man/datalad-clean>
    datalad check-dates: Scan a dataset for dates and timestamps <generated/man/datalad-check-dates>
    datalad configuration: Get and set configuration <generated/man/datalad-configuration>
+   datalad decrypt-dates: Show the real dates of commits made with encrypted dates <generated/man/datalad-decrypt-dates>
    datalad create-test-dataset: Test helper <generated/man/datalad-create-test-dataset>
    datalad download-url: Download helper with support for DataLad's credential system <generated/man/datalad-download-url>
    datalad foreach-dataset: Run a command or Python code on the dataset and/or each of its sub-datasets <generated/man/datalad-foreach-dataset>

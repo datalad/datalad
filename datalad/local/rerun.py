@@ -513,7 +513,7 @@ def _rerun(dset, results, assume_ready=None, explicit=False,
                         ds_repo.checkout(new_parents[0])
                     if len(new_parents) > 1:
                         msg = ds_repo.format_commit("%B", res_hexsha)
-                        with commit_message_options(msg) as msg_opts:
+                        with commit_message_options(msg, ds_repo) as msg_opts:
                             ds_repo.call_git(
                                 ["merge"] + msg_opts +
                                 ["--no-ff", "--allow-unrelated-histories"] +

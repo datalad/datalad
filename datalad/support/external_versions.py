@@ -232,6 +232,7 @@ class ExternalVersions(object):
         'keyring',
         'keyrings.alt',
         'msgpack',
+        'nacl',
         'patool',
         'cmd:7z',
         'requests',
