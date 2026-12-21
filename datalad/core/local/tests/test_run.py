@@ -521,6 +521,16 @@ def test_format_command_strip_leading_dashes(path=None):
 
 
 @with_tempfile(mkdir=True)
+def test_format_command_dot(path=None):
+    # gh-7909: "." must not vanish from {inputs} and {outputs}
+    ds = Dataset(path).create()
+    dot = '"."' if on_windows else "."
+    for name in "inputs", "outputs":
+        cmd = format_command(ds, "cmd {%s}" % name, **{name: ["."]})
+        eq_(cmd, "cmd " + dot)
+
+
+@with_tempfile(mkdir=True)
 def test_run_cmdline_disambiguation(path=None):
     Dataset(path).create()
     with chpwd(path):
