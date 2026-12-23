@@ -55,19 +55,14 @@ from datalad.interface.utils import (
     render_action_summary,
     xfm_result,
 )
+# kept importable from here; it is defined next to its user in utils
+from datalad.interface.utils import default_logchannels  # noqa: F401
 from datalad.support.exceptions import (
     CapturedException,
     IncompleteResultsError,
 )
 from datalad.utils import get_wrapped_class
 
-default_logchannels = {
-    '': 'debug',
-    'ok': 'debug',
-    'notneeded': 'debug',
-    'impossible': 'warning',
-    'error': 'error',
-}
 if TYPE_CHECKING:
     from .base import Interface
 
