@@ -140,8 +140,9 @@ class Diff(Interface):
             dataset, instead of the list of changed paths. Any value is
             passed on to `git diff` as options, e.g. '--stat',
             '-U0 --no-color', or '--no-ext-diff' to not look into annexed
-            content. Note that only patch output has paths relative to the
-            reference dataset. [CMD: Options must be attached to tell them
+            content. Summaries such as '--stat' are given per dataset, count
+            annexed files by their symlinks, and only patch output has paths
+            relative to the reference dataset. [CMD: Options must be attached to tell them
             apart from other arguments: --patch=--stat CMD][PY: Options
             can be given as a string or a list of strings; `True` is the
             same as an empty list PY]"""),
@@ -222,6 +223,16 @@ class Diff(Interface):
             Status.custom_result_renderer(res, **kwargs)
 
 
+# `git diff` options that replace the patch with a summary, and those that
+# bring it back
+_NO_PATCH_OPTS = {
+    '--stat', '--numstat', '--shortstat', '--dirstat', '--cumulative',
+    '--dirstat-by-file', '--summary', '--compact-summary', '--name-only',
+    '--name-status', '--raw', '--check', '--no-patch', '-s', '-X',
+}
+_PATCH_OPTS = {'-p', '-u', '--patch', '--patch-with-stat', '--patch-with-raw'}
+
+
 def _get_patch_cmds(repo, fr, to, paths, annexed, prefix, opts):
     """Compose the `git diff` calls showing content changes in one dataset
 
@@ -262,7 +273,12 @@ def _get_patch_cmds(repo, fr, to, paths, annexed, prefix, opts):
         *([to] if to else []),
         '--',
     ]
-    if '--no-ext-diff' in opts:
+    if '--no-ext-diff' in opts or (
+            not any(o in _PATCH_OPTS for o in opts)
+            and any(o.split('=')[0] in _NO_PATCH_OPTS for o in opts)):
+        # either no look into annexed content was asked for, or there is no
+        # patch to show it in, and Git does not ask a diff driver for a
+        # summary: one call gives one summary
         return [cmd + diff + paths]
     # diff drivers a user has configured. Ask Git, and not the ConfigManager:
     # it would also report from a .datalad/config committed by anyone

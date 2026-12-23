@@ -655,6 +655,13 @@ def test_diff_patch(path=None):
     out = get_patch(fr=fr, to='HEAD', patch=['--stat'])
     assert_in('p.txt', out)
     assert_not_in('diff --git', out)
+    # one summary per dataset with changes, annexed files included
+    eq_(out.count(' changed, '), 3)
+    assert_in('annexed.dat', out)
+    # with a patch asked for too, annexed content is in it
+    out = get_patch(fr=fr, to='HEAD', patch=['--stat', '-p'])
+    assert_in(' changed, ', out)
+    assert_in('a2 changed', out)
     # a sole --patch on the command line can swallow a path
     assert_raises(ValueError, ds.diff, patch='plain', **_rr)
     with patch('datalad.get_apimode', return_value='cmdline'):
