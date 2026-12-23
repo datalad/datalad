@@ -48,10 +48,10 @@ def test_ephemeral(ds_path=None, store_path=None, clone_path=None):
                       reckless="ephemeral")
 
     # ephemeral clone was properly linked (store has bare repos!):
-    clone_annex = (eph_clone.repo.dot_git / 'annex')
-    assert_true(clone_annex.is_symlink())
-    assert_true(clone_annex.resolve().samefile(
-        store / ds.id[:3] / ds.id[3:] / 'annex'))
+    clone_objects = (eph_clone.repo.dot_git / 'annex' / 'objects')
+    assert_true(clone_objects.is_symlink())
+    assert_true(clone_objects.resolve().samefile(
+        store / ds.id[:3] / ds.id[3:] / 'annex' / 'objects'))
     if not eph_clone.repo.is_managed_branch():
         # TODO: We can't properly handle adjusted branch yet
         # we don't need to get files in order to access them:
@@ -72,6 +72,10 @@ def test_ephemeral(ds_path=None, store_path=None, clone_path=None):
         assert_result_count(res, 1, success=True, file=file_testsub.as_posix())
 
         # push back git history
+        # git-annex does not push while the autoenabled special remote is
+        # not verified; the clone no longer shares the store's annex/ with
+        # its record of that verification
+        eph_clone.repo.verify_remote("riastore-storage", mode="mark-safe")
         eph_clone.push(to=DEFAULT_REMOTE, data="nothing")
 
         # get an update in origin

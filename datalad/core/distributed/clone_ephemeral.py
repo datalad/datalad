@@ -116,11 +116,21 @@ def _setup_ephemeral_annex(ds: Dataset, remote: str):
                             "local: %s\nno symlinks being used",
                             remote, origin_annex_url)
         if origin_git_path:
+            # Symlink only the object tree, not all of annex/: its index,
+            # journal, and databases describe the git-annex branch and work
+            # tree of one repository, and sharing them lets a clone corrupt
+            # origin's availability info (gh-8022).
+            objects_dir = annex_dir / 'objects'
+            origin_objects_dir = origin_git_path / 'annex' / 'objects'
+            # an origin without any annexed content yet has no object tree
+            origin_objects_dir.mkdir(parents=True, exist_ok=True)
             # TODO make sure that we do not delete any unique data
-            rmtree(str(annex_dir)) \
-                if not annex_dir.is_symlink() else annex_dir.unlink()
-            annex_dir.symlink_to(origin_git_path / 'annex',
-                                 target_is_directory=True)
+            if objects_dir.is_symlink():
+                objects_dir.unlink()
+            elif objects_dir.exists():
+                rmtree(str(objects_dir))
+            objects_dir.symlink_to(origin_objects_dir,
+                                   target_is_directory=True)
     else:
         # TODO: What level? + note, that annex-dead is independent
         lgr.warning("reckless=ephemeral mode: Unable to create symlinks on "

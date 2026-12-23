@@ -748,11 +748,19 @@ def _kill_dataset(ds):
     )
 
 
+def _assert_no_symlinked_annex(repo):
+    # reckless=ephemeral clones symlink annex/objects (and symlinked all of
+    # annex/ before gh-8022)
+    annex_dir = repo.dot_git / 'annex'
+    assert not (annex_dir.is_symlink()
+                or (annex_dir / 'objects').is_symlink()), \
+        "Dropping from a symlinked annex is unsupported to prevent data-loss"
+
+
 def _drop_allkeys(ds, repo, force=False, jobs=None):
     """
     """
-    assert not (repo.dot_git / 'annex').is_symlink(), \
-        "Dropping from a symlinked annex is unsupported to prevent data-loss"
+    _assert_no_symlinked_annex(repo)
 
     cmd = ['drop', '--all']
     if force:
@@ -782,8 +790,7 @@ def _drop_files(ds, repo, paths, force=False, jobs=None):
     ------
     dict
     """
-    assert not (repo.dot_git / 'annex').is_symlink(), \
-        "Dropping from a symlinked annex is unsupported to prevent data-loss"
+    _assert_no_symlinked_annex(repo)
     cmd = ['drop']
     if force:
         cmd.append('--force')

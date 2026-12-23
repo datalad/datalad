@@ -1398,9 +1398,14 @@ def test_ria_http_storedataladorg(path=None):
 @with_tempfile
 @with_tempfile
 @with_tempfile
+@with_tempfile
+@with_tempfile
+@with_tempfile
 def test_ephemeral(origin_path=None, bare_path=None,
                    clone1_path=None, clone2_path=None,
-                   clone3_path=None, clone4_path=None):
+                   clone3_path=None, clone4_path=None,
+                   clone5_path=None, origin_sibling_path=None,
+                   clone5_sibling_path=None):
     can_symlink = has_symlink_capability()
 
     file_test = Path('ds') / 'test.txt'
@@ -1413,9 +1418,14 @@ def test_ephemeral(origin_path=None, bare_path=None,
         # common checks to do on a clone
         eq_(clone_.config.get("annex.private"), "true")
         if can_symlink:
+            # only the object tree is shared, the rest of annex/ (index,
+            # journal, ...) is specific to a repository
             clone_annex = (clone_.repo.dot_git / 'annex')
-            ok_(clone_annex.is_symlink())
-            ok_(clone_annex.resolve().samefile(origin.repo.dot_git / 'annex'))
+            nok_(clone_annex.is_symlink())
+            clone_objects = clone_annex / 'objects'
+            ok_(clone_objects.is_symlink())
+            ok_(clone_objects.resolve().samefile(
+                origin.repo.dot_git / 'annex' / 'objects'))
             if not clone_.repo.is_managed_branch():
                 # TODO: We can't properly handle adjusted branch yet
                 eq_((clone_.pathobj / file_test).read_text(), 'some')
@@ -1478,15 +1488,42 @@ def test_ephemeral(origin_path=None, bare_path=None,
         # option alone. We should have such a setup in the RIA tests and test
         # for data access there.
         # Here we only test for the correct linking.
-        eph_annex = eph_from_bare.repo.dot_git / 'annex'
-        ok_(eph_annex.is_symlink())
-        ok_(eph_annex.resolve().samefile(Path(bare_path) / 'annex'))
+        eph_objects = eph_from_bare.repo.dot_git / 'annex' / 'objects'
+        ok_(eph_objects.is_symlink())
+        ok_(eph_objects.resolve().samefile(
+            Path(bare_path) / 'annex' / 'objects'))
 
     # 5. ephemeral clone using relative path
     # https://github.com/datalad/datalad/issues/7469
     with chpwd(op.dirname(origin_path)):
         clone4 = clone(op.basename(origin_path), op.basename(clone4_path), reckless='ephemeral')
     check_clone(clone4)
+
+    # 6. pushing from an ephemeral clone to a sibling of its own must not
+    # damage availability info in origin
+    # https://github.com/datalad/datalad/issues/8022
+    if not can_symlink:
+        return
+    clone5 = clone(origin_path, clone5_path, reckless='ephemeral')
+    for repo, sibling_path in ((origin.repo, origin_sibling_path),
+                               (clone5.repo, clone5_sibling_path)):
+        runner.run(['git', 'clone', '--bare', repo.path, sibling_path])
+        runner.run(['git', 'annex', 'init'], cwd=sibling_path)
+        repo.add_remote('sibling', sibling_path)
+    # origin learns about a copy in its sibling and moves on, all after
+    # clone5 was made
+    origin.push(to='sibling', data='anything')
+    origin_sibling_uuid = origin.config.get('remote.sibling.annex-uuid')
+    assert_in(origin_sibling_uuid, origin.repo.whereis(str(file_test)))
+    (origin.pathobj / 'evenmore.txt').write_text("and more")
+    origin.save()
+    assert_status(
+        ['ok', 'notneeded'],
+        clone5.push(to='sibling', data='anything', path=file_test))
+    assert_in(origin_sibling_uuid, origin.repo.whereis(str(file_test)))
+    # and the push from the clone did what was asked for
+    assert_in(clone5.config.get('remote.sibling.annex-uuid'),
+              clone5.repo.whereis(str(file_test)))
 
 
 @with_tempfile(mkdir=True)

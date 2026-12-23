@@ -609,7 +609,7 @@ def test_nodrop_symlinked_annex(origpath=None, clonepath=None):
 
     def _droptest(_ds):
         # drop refuses to drop from a symlinked annex
-        if (_ds.repo.dot_git / 'annex').is_symlink():
+        if (_ds.repo.dot_git / 'annex' / 'objects').is_symlink():
             assert_raises(AssertionError, _ds.drop, **ckwa)
             for what in ('all', 'allkeys', 'filecontent', 'datasets'):
                 assert_raises(AssertionError, _ds.drop, what=what, **ckwa)
