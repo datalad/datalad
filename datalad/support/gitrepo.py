@@ -3920,7 +3920,7 @@ class GitRepo(CoreGitRepo):
 
         # first gather info from all datasets in read-only fashion, and then
         # update index, .gitmodules and .git/config at once
-        info = []
+        info: list[dict[str, Any]] = []
         # To avoid adding already known: https://github.com/datalad/datalad/issues/6843
         # We must not add already known submodules explicitly since "untracked"
         # can be assigned even for known ones (TODO: add issue, might have been closed)?
