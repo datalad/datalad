@@ -878,7 +878,9 @@ def test_diff_patch_many_annexed(path=None):
     ds.repo.set_gitattributes([('ingit.txt', {'annex.largefiles': 'nothing'})])
     ds.save()
     ds.unlock('a.dat', result_renderer='disabled')
-    create_tree(path, {'a.dat': 'a2\n', 'ingit.txt': 'i2\n'})
+    # change the size too: on a filesystem with coarse timestamps (VFAT)
+    # a same-size rewrite right after the save can go unnoticed by git
+    create_tree(path, {'a.dat': 'a22\n', 'ingit.txt': 'i22\n'})
     kwargs = dict(patch=True, result_renderer='disabled')
     eq_([len(r['patch_cmds']) for r in ds.diff(**kwargs)
          if 'patch_cmds' in r], [2])
