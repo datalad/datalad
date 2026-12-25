@@ -58,7 +58,8 @@ def dump(obj, fname, compressed=False):
     _open = LZMAFile if compressed else io.open
 
     indir = dirname(fname)
-    if not exists(indir):
+    # a bare file name has no directory to create
+    if indir and not exists(indir):
         makedirs(indir)
     if lexists(fname):
         os.unlink(fname)
@@ -182,7 +183,7 @@ def load(fname, fixup=True, compressed=None, **kw):
             # Load entire content and replace common "abusers" which break JSON
             # comprehension but in general
             # are Ok
-            with _suitable_open(fname)(fname,'rb') as f:
+            with _suitable_open(fname, compressed)(fname, 'rb') as f:
                 s_orig = s = codecs.getreader('utf-8')(f).read()
 
             for o, r in {
