@@ -3540,11 +3540,13 @@ class GitRepo(CoreGitRepo):
             # are broken after a `git-mv` operation
             # https://github.com/datalad/datalad/issues/4967
             # call `git-annex pre-commit` on them to rectify this before
-            # saving the wrong symlinks
+            # saving the wrong symlinks. Skip staged links that have since
+            # been removed or renamed in the working tree.
             added = status_state['added']
             tofix = [
                 sp for sp in staged_paths
                 if added.get(self.pathobj / sp, {}).get("type") == "symlink"
+                and (self.pathobj / sp).is_symlink()
             ]
             if tofix:
                 self.call_annex(['pre-commit'], files=tofix)
