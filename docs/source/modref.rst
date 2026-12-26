@@ -85,6 +85,7 @@ Miscellaneous commands
    api.addurls
    api.check_dates
    api.configuration
+   api.decrypt_dates
    api.export_archive
    api.export_archive_ora
    api.export_to_figshare
