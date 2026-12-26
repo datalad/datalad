@@ -436,7 +436,7 @@ def _render_result_generic(
 def _render_result_json(res, prettyprint):
     ui.message(json.dumps(
         {k: v for k, v in res.items()
-         if k not in ('logger')},
+         if k != 'logger'},
         sort_keys=True,
         indent=2 if prettyprint else None,
         default=str))
