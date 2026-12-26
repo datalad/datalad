@@ -11,9 +11,21 @@
 __docformat__ = 'restructuredtext'
 
 
+import atexit
 import logging
+import os
 import os.path as op
+import shlex
+import subprocess
+import sys
 
+import datalad
+from datalad.cmd import (
+    GitWitlessRunner,
+    NoCapture,
+    StdOutCapture,
+)
+from datalad.consts import PRE_INIT_COMMIT_SHA
 from datalad.core.local.status import (
     Status,
     _common_diffstatus_params,
@@ -34,15 +46,25 @@ from datalad.support.constraints import (
     EnsureNone,
     EnsureStr,
 )
-from datalad.support.exceptions import InvalidGitReferenceError
+from datalad.support.exceptions import (
+    CommandError,
+    InvalidGitReferenceError,
+)
 from datalad.support.param import Parameter
+from datalad.ui import ui
 from datalad.utils import (
+    CMD_MAX_ARG,
     ensure_list,
     ensure_unicode,
     get_dataset_root,
 )
 
 lgr = logging.getLogger('datalad.core.local.diff')
+
+# external diff driver for `git diff` to show the content of annexed files
+_ANNEX_DIFF_DRIVER = op.join(
+    op.dirname(op.dirname(op.dirname(__file__))),
+    'resources', 'annex-diffdriver.sh')
 
 
 @build_doc
@@ -62,6 +84,23 @@ class Diff(Interface):
 
     Reports are very similar to those of the `status` command, with the
     distinguished content types and states being identical.
+
+    With --patch the actual content changes are shown instead. To that end
+    `git diff` is executed in each dataset, with all paths prefixed such that
+    the combined output reads like a single patch against the reference
+    dataset. Git does all the work, hence all of its configuration (colors,
+    pager, diff drivers assigned via gitattributes, textconv filters, ...)
+    is in effect. Only changes of annexed files are left to a second
+    `git diff` call per dataset, which gets `git annex diffdriver` to look up
+    their content for a plain unified `diff` (Git's own rendering options,
+    such as a word diff, do not apply to it). If content is not present,
+    the change of the annex key is shown. A diff driver assigned via
+    gitattributes gets to see annexed content too. If an external diff
+    program is already configured (GIT_EXTERNAL_DIFF or diff.external), it
+    is used as is for all files, and should invoke `git annex diffdriver`
+    itself where desired (in a dataset without an annex, where
+    `git annex diffdriver` cannot run, Git's own diff is used instead).
+    Untracked files have no content diff and remain reported by name.
     """
     # make the custom renderer the default one, as the global default renderer
     # does not yield meaningful output for this command
@@ -91,6 +130,22 @@ class Diff(Interface):
             any identifier that Git understands. If none is specified,
             the state of the working tree will be compared.""",
             constraints=EnsureStr() | EnsureNone()),
+        patch=Parameter(
+            args=("-p", "--patch",),
+            metavar="GIT-DIFF-OPTIONS",
+            # enable a sole `--patch`
+            const='',
+            nargs='?',
+            doc="""show content changes, as reported by `git diff` in each
+            dataset, instead of the list of changed paths. Any value is
+            passed on to `git diff` as options, e.g. '--stat',
+            '-U0 --no-color', or '--no-ext-diff' to not look into annexed
+            content. Summaries such as '--stat' are given per dataset, count
+            annexed files by their symlinks, and only patch output has paths
+            relative to the reference dataset. [CMD: Options must be attached to tell them
+            apart from other arguments: --patch=--stat CMD][PY: Options
+            can be given as a string or a list of strings; `True` is the
+            same as an empty list PY]"""),
     )
 
     _examples_ = [
@@ -110,6 +165,13 @@ class Diff(Interface):
         dict(text="Show unsaved changes made to a particular file",
              code_py="diff(path='path/to/file')",
              code_cmd="datalad diff <path/to/file>"),
+        dict(text="Show unsaved content changes in the dataset and potential "
+                  "subdatasets as a patch",
+             code_py="diff(recursive=True, patch=True)",
+             code_cmd="datalad diff -r -p"),
+        dict(text="Show content changes since a tag without context lines",
+             code_py="diff(fr='TAG', to='HEAD', patch='-U0')",
+             code_cmd="datalad diff --from <TAG> --to HEAD --patch=-U0"),
     ]
 
     @staticmethod
@@ -124,7 +186,20 @@ class Diff(Interface):
             annex=None,
             untracked='normal',
             recursive=False,
-            recursion_limit=None):
+            recursion_limit=None,
+            patch=None):
+        if patch is False:
+            patch = None
+        if isinstance(patch, str) and patch and not patch.startswith('-'):
+            if datalad.get_apimode() != 'cmdline':
+                raise ValueError(
+                    f"patch must be options for `git diff`, got {patch!r}")
+            # a sole `--patch` followed by a PATH
+            path = ensure_list(path) + [patch]
+            patch = []
+        elif patch is not None:
+            patch = [] if patch is True else shlex.split(patch) \
+                if isinstance(patch, str) else list(patch)
         yield from diff_dataset(
             dataset=dataset,
             fr=ensure_unicode(fr),
@@ -134,11 +209,181 @@ class Diff(Interface):
             annex=annex,
             untracked=untracked,
             recursive=recursive,
-            recursion_limit=recursion_limit)
+            recursion_limit=recursion_limit,
+            patch=patch)
 
     @staticmethod
     def custom_result_renderer(res, **kwargs):  # pragma: more cover
-        Status.custom_result_renderer(res, **kwargs)
+        if 'patch_cmds' in res:
+            for cmd in res['patch_cmds']:
+                _render_patch(res['path'], cmd)
+        elif kwargs.get('patch') is None or res['status'] != 'ok' \
+                or res.get('state') == 'untracked':
+            # with a patch only report what the patch cannot show
+            Status.custom_result_renderer(res, **kwargs)
+
+
+# `git diff` options that replace the patch with a summary, and those that
+# bring it back
+_NO_PATCH_OPTS = {
+    '--stat', '--numstat', '--shortstat', '--dirstat', '--cumulative',
+    '--dirstat-by-file', '--summary', '--compact-summary', '--name-only',
+    '--name-status', '--raw', '--check', '--no-patch', '-s', '-X',
+}
+_PATCH_OPTS = {'-p', '-u', '--patch', '--patch-with-stat', '--patch-with-raw'}
+
+
+def _get_patch_cmds(repo, fr, to, paths, annexed, prefix, opts):
+    """Compose the `git diff` calls showing content changes in one dataset
+
+    Git does it all, unless there are changes of annexed files: those are
+    excluded from the first call and left to a second one that has an
+    external diff driver configured, which gets `git annex diffdriver` to
+    look up the content. The external driver is limited to these files,
+    because Git calls it once per file, and with it loses its own abilities
+    (word diff, textconv, function names, ...).
+
+    Parameters
+    ----------
+    repo : GitRepo
+    fr, to : str or None
+      As for `_diff_ds`.
+    paths : list(str)
+      Pathspecs to constrain the diff to.
+    annexed : list(str)
+      Paths of changed annexed files, relative to the root of the repository.
+    prefix : str
+      Path of the dataset relative to the reference dataset (POSIX, with a
+      trailing slash, or empty).
+    opts : list(str)
+      Additional options for `git diff`.
+
+    Returns
+    -------
+    list(list(str))
+    """
+    cmd = ['git', '--no-pager']
+    diff = [
+        'diff',
+        # subdataset content is reported by the diff of that subdataset
+        '--submodule=short',
+        f'--src-prefix=a/{prefix}', f'--dst-prefix=b/{prefix}',
+        *opts,
+        fr or PRE_INIT_COMMIT_SHA,
+        *([to] if to else []),
+        '--',
+    ]
+    if '--no-ext-diff' in opts or (
+            not any(o in _PATCH_OPTS for o in opts)
+            and any(o.split('=')[0] in _NO_PATCH_OPTS for o in opts)):
+        # either no look into annexed content was asked for, or there is no
+        # patch to show it in, and Git does not ask a diff driver for a
+        # summary: one call gives one summary
+        return [cmd + diff + paths]
+    # diff drivers a user has configured. Ask Git, and not the ConfigManager:
+    # it would also report from a .datalad/config committed by anyone
+    try:
+        drivers = dict(
+            i.split('\n', 1) for i in repo.call_git(
+                ['config', '-z', '--get-regexp',
+                 r'^diff\.(external|.*\.command)$'],
+                read_only=True).split('\0') if '\n' in i)
+    except CommandError:
+        # nothing configured
+        drivers = {}
+    external = os.environ.get('GIT_EXTERNAL_DIFF') \
+        or drivers.pop('diff.external', None)
+    if external:
+        # the user is in charge of how to look at any file, annexed or not
+        if 'diffdriver' in external:
+            # help `git annex diffdriver`: it refuses to run without an
+            # annex, and has no idea what to do with a rename
+            diff.insert(
+                -1,
+                '--no-renames'
+                if getattr(repo, 'is_initialized', lambda: False)()
+                else '--no-ext-diff')
+        return [cmd + diff + paths]
+    if not annexed:
+        return [cmd + diff + paths]
+    if sum(len(p) + 20 for p in annexed) > CMD_MAX_ARG // 2:
+        lgr.warning(
+            'Too many changed annexed files (%i) in %s to look into their '
+            'content', len(annexed), repo)
+        return [cmd + diff + paths]
+    color = [o for o in opts
+             if o == '--no-color' or o.split('=')[0] == '--color']
+    color = 'auto' if not color or color[-1] == '--color=auto' \
+        else 'always' if color[-1] in ('--color', '--color=always') \
+        else 'never'
+    annex_cmd = cmd + ['-c', 'diff.external=' + shlex.join(
+        ['sh', _ANNEX_DIFF_DRIVER, prefix, color])]
+    # drivers assigned via gitattributes take precedence over diff.external,
+    # make sure that they get to see annexed content too
+    for var, val in drivers.items():
+        if 'diffdriver' not in val and ' -- ' not in val:
+            annex_cmd += ['-c', f'{var}=git annex diffdriver -- {val} --']
+    native = cmd + diff + (paths or ['.']) \
+        + [f':(exclude,literal){p}' for p in annexed]
+    # a rename has more arguments than `git annex diffdriver` accepts
+    diff.insert(-1, '--no-renames')
+    return [
+        native,
+        annex_cmd + diff + [f':(literal){p}' for p in annexed],
+    ]
+
+
+_pager = None
+
+
+def _render_patch(path, cmd):
+    """Execute a `git diff` call in the dataset at `path`"""
+    global _pager
+    if _pager and _pager.poll() is not None:
+        # the user quit the pager
+        return
+    run = GitWitlessRunner(cwd=path).run
+    try:
+        direct = sys.stdout.fileno() == 1
+    except Exception:
+        direct = False
+    if not direct:
+        # stdout is not the real thing (e.g., in a notebook), relay
+        ui.message(run(cmd, protocol=StdOutCapture)['stdout'], cr='')
+        return
+    if _pager is None and datalad.get_apimode() == 'cmdline' \
+            and sys.stdout.isatty():
+        # like Git does: a single pager for the output of all datasets
+        _pager = False
+        pager = run(['git', 'var', 'GIT_PAGER'],
+                    protocol=StdOutCapture)['stdout'].strip()
+        if pager and pager != 'cat':
+            env = dict(os.environ)
+            env.setdefault('LESS', 'FRX')
+            env.setdefault('LV', '-c')
+            sys.stdout.flush()
+            _pager = subprocess.Popen(
+                pager, shell=True, stdin=subprocess.PIPE, env=env)
+            os.dup2(_pager.stdin.fileno(), 1)
+            # makes `color.diff=auto` mean "yes"
+            os.environ['GIT_PAGER_IN_USE'] = 'true'
+
+            def _wait():
+                try:
+                    sys.stdout.flush()
+                except BrokenPipeError:
+                    pass
+                os.close(1)
+                _pager.stdin.close()
+                _pager.wait()
+            atexit.register(_wait)
+    sys.stdout.flush()
+    try:
+        run(cmd, protocol=NoCapture)
+    except CommandError:
+        if not _pager or _pager.poll() is None:
+            raise
+        # died of the user quitting the pager
 
 
 def diff_dataset(
@@ -153,6 +398,7 @@ def diff_dataset(
         recursion_limit=None,
         reporting_order='depth-first',
         datasets_only=False,
+        patch=None,
 ):
     """Internal helper to diff a dataset
 
@@ -193,6 +439,11 @@ def diff_dataset(
       Consider only changes to (sub)datasets but limiting operation only to
       paths of subdatasets.
       Note: ATM incompatible with explicit specification of `path`.
+    patch : list(str), optional
+      If not None, also yield for each dataset with changes a result record
+      with a `patch_cmds` property: `git diff` commands to be executed in
+      that dataset to show the content changes. The list items are additional
+      options for `git diff`. Implies `annex='basic'`.
 
     Yields
     ------
@@ -286,6 +537,8 @@ def diff_dataset(
             cache=content_info_cache,
             order=reporting_order,
             datasets_only=datasets_only,
+            patch=patch,
+            refds=ds,
     ):
         res.update(
             refds=ds.path,
@@ -296,7 +549,8 @@ def diff_dataset(
 
 
 def _diff_ds(ds, fr, to, constant_refs, recursion_level, origpaths, untracked,
-             annexinfo, cache, order='depth-first', datasets_only=False):
+             annexinfo, cache, order='depth-first', datasets_only=False,
+             patch=None, refds=None):
     if not ds.is_installed():
         # asked to query a subdataset that is not available
         lgr.debug("Skip diff of unavailable subdataset: %s", ds)
@@ -345,6 +599,10 @@ def _diff_ds(ds, fr, to, constant_refs, recursion_level, origpaths, untracked,
         )
         return
 
+    if patch is not None and not annexinfo \
+            and getattr(repo, 'is_initialized', bool)():
+        # need to know which files are annexed
+        annexinfo = 'basic'
     if annexinfo and hasattr(repo, 'get_content_annexinfo'):
         # this will amend `diff_state`
         repo.get_content_annexinfo(
@@ -361,6 +619,28 @@ def _diff_ds(ds, fr, to, constant_refs, recursion_level, origpaths, untracked,
                 eval_availability=annexinfo in ('availability', 'all'),
                 ref=fr,
                 key_prefix="prev_")
+
+    if patch is not None and any(
+            props.get('state') not in ('clean', 'untracked')
+            for props in diff_state.values()):
+        prefix = ds.pathobj.relative_to(refds.pathobj).as_posix()
+        yield dict(
+            path=ds.path,
+            type='dataset',
+            status='ok',
+            patch_cmds=_get_patch_cmds(
+                repo, fr, to,
+                [p.relative_to(repo_path).as_posix() for p in paths_arg or []],
+                [p.relative_to(repo_path).as_posix()
+                 for p, props in diff_state.items()
+                 if props.get('state') != 'clean'
+                 and ('key' in props or 'prev_key' in props)],
+                '' if prefix == '.' else prefix + '/',
+                # with recursion, unsaved changes in a subdataset are
+                # reported by its own diff
+                (['--ignore-submodules=dirty'] if recursion_level else [])
+                + patch),
+        )
 
     # potentially collect subdataset diff call specs for the end
     # (if order == 'breadth-first')
@@ -427,6 +707,8 @@ def _diff_ds(ds, fr, to, constant_refs, recursion_level, origpaths, untracked,
                     cache=cache,
                     order=order,
                     datasets_only=datasets_only,
+                    patch=patch,
+                    refds=refds,
                 )
                 if order in ('depth-first', 'bottom-up'):
                     yield from _diff_ds(*call_args, **call_kwargs)
