@@ -56,15 +56,17 @@ jobs:
       - name: 'Check Branch Sync'
         if: steps.check_label.outputs.has_release_label == 'true' && github.event.pull_request.base.ref == 'master'
         run: |
-          # Fetch the "maint" branch
+          # The checkout is the PR merged into "master", i.e. what "master"
+          # will be once the PR is merged.  Checking "master" itself would
+          # fail for the very PR that merges "maint" into "master".  (Assumes
+          # a merge commit: a squash merge would not bring maint's commits.)
           git fetch origin maint:maint
-          git fetch origin master:master
 
-          # Check if "maint" is already merged into "master"
-          if git merge-base --is-ancestor maint master; then
-            echo "All commits from 'maint' are already merged into 'master'."
+          # Check if "maint" is merged into "master" once this PR is merged
+          if git merge-base --is-ancestor maint HEAD; then
+            echo "All commits from 'maint' are in 'master' once this PR is merged."
           else
-            echo "The 'master' branch is missing commits from 'maint'. Please merge the branches before proceeding."
+            echo "'master' would be missing commits from 'maint'. Merge 'maint' into 'master' (or into this PR) before releasing."
             exit 1
           fi
 
