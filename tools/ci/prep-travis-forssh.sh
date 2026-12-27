@@ -73,9 +73,10 @@ ls -l "$HOME/.ssh"
 
 ssh-keygen -f /tmp/dl-test-ssh-id -N ""
 
-curl -fSsL \
-     https://raw.githubusercontent.com/datalad-tester/docker-ssh-target/master/setup \
-     >setup-docker-ssh
+# -o and not a redirect of stdout: curl then starts the file over on a retry
+curl -fSsL --retry 5 --retry-all-errors \
+     -o setup-docker-ssh \
+     https://raw.githubusercontent.com/datalad-tester/docker-ssh-target/master/setup
 
 # Retry the docker container setup if it fails on a port collision.  On
 # each retry, log the offender so we can tell whether GH runners are
