@@ -65,6 +65,20 @@ jobs:
           fi
           echo 'EOT' >> "$GITHUB_OUTPUT"
 
+  # The tests skip, rather than fail, when a server they clone or download
+  # from does not answer (see `skip_if_no_network(url=...)`), so no test job
+  # would ever tell that one of our own servers is down or misconfigured.
+  # Nobody is waiting on a scheduled run, so that is where to be told.
+  test-servers:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Check that our test servers serve what the tests need
+        run: tools/ci/check-test-servers.sh
+
   test:
     runs-on: ${{ matrix.os }}
     needs: filter

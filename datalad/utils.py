@@ -615,8 +615,13 @@ def get_open_files(path: str | Path, log_open: int = False) -> dict[str, Any]:
             open_paths = [p.path for p in proc.open_files()] + [proc.cwd()]
             for p in open_paths:
                 # note: could be done more efficiently so we do not
-                # renormalize path over and over again etc
-                if path_startswith(p, path):
+                # renormalize path over and over again etc.
+                # psutil reports an empty cwd (which becomes "." on
+                # Windows) for a process which it failed to get one for,
+                # e.g. for being in the middle of exiting.  We get to see
+                # it whenever allowed to look at processes of other users,
+                # i.e. when running as root
+                if isabs(p) and path_startswith(p, path):
                     files[p] = proc
         # Catch a race condition where a process ends
         # before we can examine its files

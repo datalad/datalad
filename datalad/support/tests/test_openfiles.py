@@ -11,7 +11,6 @@
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 from unittest.mock import (
     MagicMock,
@@ -37,8 +36,21 @@ def _hold_open(path, mode, seconds=30):
     proc = subprocess.Popen(
         [sys.executable, '-c',
          f'fh = open({str(path)!r}, {mode!r}); '
-         f'import time; time.sleep({seconds})'])
-    time.sleep(0.5)  # let the child actually open the file
+         f'print("opened", flush=True); '
+         f'import time; time.sleep({seconds})'],
+        stdout=subprocess.PIPE)
+    # Wait for the child to tell that it has the file open: on a busy CI
+    # runner starting an interpreter can take longer than any fixed sleep
+    try:
+        assert proc.stdout.readline().strip() == b'opened', \
+            f"Child failed to open {path} in mode {mode!r}"
+    except BaseException:
+        # callers get nothing to terminate
+        proc.kill()
+        proc.wait()
+        raise
+    finally:
+        proc.stdout.close()
     return proc
 
 

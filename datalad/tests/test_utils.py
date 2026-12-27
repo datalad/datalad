@@ -1362,6 +1362,25 @@ def test_get_open_files(p=None):
     assert_equal(get_open_files(str(subd)), {})
 
 
+@pytest.mark.ai_generated
+@pytest.mark.parametrize("cwd", ["", "."])
+def test_get_open_files_no_cwd(tmp_path, cwd):
+    skip_if_no_module('psutil')
+    import psutil
+
+    # psutil gives an empty cwd ("." on Windows) for a process it could not
+    # determine it for, which must not be compared against an absolute path
+    class Proc:
+        def open_files(self):
+            return []
+
+        def cwd(self):
+            return cwd
+
+    with patch.object(psutil, 'process_iter', return_value=[Proc()]):
+        eq_(get_open_files(tmp_path), {})
+
+
 def test_map_items():
     def add10(x):
         return x + 10

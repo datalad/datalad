@@ -246,6 +246,9 @@ def skip_if_no_network(func=None, url=None):
     url: str, optional
       Also skip if this URL cannot be retrieved, so that an outage of a
       third-party service a test depends on does not turn CI red (gh-7912).
+      For a server of ours, add the URL also to
+      `tools/ci/check-test-servers.sh`, which the scheduled CI run uses to
+      report an outage the tests would otherwise only skip on.
       `datalad.tests.nonetwork` alone cannot express that: it only says
       whether there is network at all, not whether this particular host
       answers.  Given `url`, this must be used as a decorator --
