@@ -44,6 +44,7 @@ from datalad.tests.utils_pytest import (
     assert_result_count,
     assert_true,
     ok_,
+    patch_config,
     slow,
     with_tempfile,
     with_tree,
@@ -515,6 +516,33 @@ def test_incorrect_msg_interpolation():
 
     # there should be no exception if reported in the record path contains %
     TestUtils2().__call__("%eatthis")
+
+
+class MatchStatusLogLevel(Interface):
+    """Yields one result with a message and a logger per status"""
+    _params_ = dict()
+
+    @staticmethod
+    @eval_results
+    def __call__():
+        for status in ('ok', 'notneeded', 'impossible', 'error'):
+            yield get_status_dict(
+                action="test",
+                status=status,
+                message="msg for %s" % status,
+                logger=lgr,
+            )
+
+
+def test_result_log_level_match_status():
+    with patch_config({'datalad.log.result-level': 'match-status'}), \
+            swallow_logs(new_level=logging.DEBUG) as cml:
+        MatchStatusLogLevel().__call__(
+            on_failure='ignore', result_renderer='disabled')
+        cml.assert_logged("msg for ok", level='DEBUG', regex=False)
+        cml.assert_logged("msg for notneeded", level='DEBUG', regex=False)
+        cml.assert_logged("msg for impossible", level='WARNING', regex=False)
+        cml.assert_logged("msg for error", level='ERROR', regex=False)
 
 
 class CustomResultRenderer(Interface):

@@ -46,6 +46,16 @@ anInterface = TypeVar('anInterface', bound='Interface')
 
 lgr = logging.getLogger('datalad.interface.utils')
 
+# log method per result status, used when datalad.log.result-level is
+# 'match-status'
+default_logchannels = {
+    '': 'debug',
+    'ok': 'debug',
+    'notneeded': 'debug',
+    'impossible': 'warning',
+    'error': 'error',
+}
+
 
 # TODO remove
 # only `drop` and `uninstall` are still using this
