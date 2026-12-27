@@ -2,7 +2,9 @@ name: Auto-release on PR merge
 
 on:
   # This action should be run in workflows triggered by `pull_request_target`
-  # (not by regular `pull_request`!)
+  # (not by regular `pull_request`!).  GitHub blocks `pull_request_target` in
+  # public repositories by default (runs end in "startup_failure"); it is
+  # allowed for this workflow by the repository's Actions policy.
   pull_request_target:
     branches:
       # Create a release whenever a PR is merged into one of these branches:
@@ -36,12 +38,6 @@ jobs:
           # Check out all history so that the previous release tag can be
           # found:
           fetch-depth: 0
-          # GitHub blocks pull_request_target in public repositories by
-          # default (runs end in "startup_failure").  Its docs name this input
-          # when describing how to opt out; an Actions policy allowing the
-          # event is the other way.  Safe here: only RELEASE_BRANCH of this
-          # repository is checked out, never code from the PR.
-          allow-unsafe-pr-checkout: true
 
       - name: Check that maint is merged into master
         if: env.RELEASE_BRANCH == 'master'
