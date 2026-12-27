@@ -1012,6 +1012,21 @@ def test_save_git_mv_fixup(path=None):
     # all clean
     assert_repo_status(ds.path)
 
+    # After a staged move, a second rename can leave a missing intermediate
+    # path in the index. Check moves both within and between directories.
+    (ds.pathobj / "subdir").mkdir(exist_ok=True)
+    source = Path("foo")
+    for target_dir in (Path("."), Path("subdir")):
+        staged = target_dir / "intermediate"
+        final = target_dir / "final"
+        ds.repo.call_git(["mv", str(source), str(staged)])
+        (ds.pathobj / staged).rename(ds.pathobj / final)
+
+        assert_status("ok", ds.save())
+        assert (ds.pathobj / final).read_text() == "foocontent"
+        assert_repo_status(ds.path)
+        source = final
+
 
 @with_tree(tree={'somefile': 'file content',
                  'subds': {'file_in_sub': 'other'}})
