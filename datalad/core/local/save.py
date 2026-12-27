@@ -193,7 +193,7 @@ def _create_merge_commit(repo, pre_hexsha, msg):
                     "branches or reset to an unrelated state.")
         tree = repo.call_git_oneline(
             ["rev-parse", orig_post + "^{tree}"])
-        with commit_message_options(msg) as msg_opts:
+        with commit_message_options(msg, repo) as msg_opts:
             merge_hexsha = repo.call_git_oneline(
                 ["commit-tree", tree,
                  "-p", orig_pre, "-p", orig_post] + msg_opts)
@@ -215,7 +215,7 @@ def _create_merge_commit(repo, pre_hexsha, msg):
                     "switched branches or reset to an unrelated state.")
         tree = repo.call_git_oneline(
             ["rev-parse", current_head + "^{tree}"])
-        with commit_message_options(msg) as msg_opts:
+        with commit_message_options(msg, repo) as msg_opts:
             merge_hexsha = repo.call_git_oneline(
                 ["commit-tree", tree,
                  "-p", pre_hexsha,

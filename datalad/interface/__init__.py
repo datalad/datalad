@@ -76,6 +76,7 @@ _group_3misc = (
         ('datalad.distributed.export_to_figshare', 'ExportToFigshare'),
         ('datalad.local.no_annex', 'NoAnnex'),
         ('datalad.local.check_dates', 'CheckDates'),
+        ('datalad.local.decrypt_dates', 'DecryptDates'),
         ('datalad.local.unlock', 'Unlock'),
         ('datalad.distribution.uninstall', 'Uninstall'),
     ])

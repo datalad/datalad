@@ -329,6 +329,14 @@ _definitions = {
         'type': EnsureInt(),
         'default': 1112911993,
     },
+    'datalad.encrypted-dates.pubkey': {
+        'ui': ('question', {
+            'title': 'Public key to encrypt real dates to',
+            'text': 'Base64 X25519 public key. If set, commits made by DataLad carry the real date, encrypted to this key, in a "Real-Date" trailer.'}),
+        'destination': 'dataset',
+        'type': EnsureStr(),
+        'default': None,
+    },
     'datalad.github.token-note': {
         'ui': ('question', {
             'title': 'GitHub token note',

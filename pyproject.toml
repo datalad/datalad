@@ -94,7 +94,10 @@ tests = [
 duecredit = [
     "duecredit", # needs >= 0.6.6 to be usable, but should be "safe" with prior ones
 ]
-full = ["datalad[downloaders-extra,misc,tests,duecredit]"]
+encrypted-dates = [
+    "pynacl",  # libsodium, for `create --encrypt-dates` and `decrypt-dates`
+]
+full = ["datalad[downloaders-extra,misc,tests,duecredit,encrypted-dates]"]
 devel-docs = [
     # used for converting README.md -> .rst for long_description
     "pypandoc",
