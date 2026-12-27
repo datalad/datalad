@@ -11,6 +11,7 @@ pytest11 entry point.
 import logging
 import os
 import re
+import subprocess
 from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
@@ -75,6 +76,7 @@ def setup_package():
     from datalad.utils import (
         make_tempfile,
         on_osx,
+        on_windows,
     )
 
     if on_osx:
@@ -172,6 +174,19 @@ def setup_package():
             _, cfg_file = prep_tmphome()
             m.enter_context(patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': str(cfg_file)}))
 
+        # Give this test session SSH control sockets of its own: pytest-xdist
+        # workers, and concurrent test runs, would otherwise share (and close)
+        # each other's connections to the same test host.  Set via the
+        # environment so that datalad-sshrun, run by git and git-annex, uses
+        # the same directory.  Kept short (under the default location, not
+        # the temporary directory) because a Unix socket path is limited to
+        # about 100 characters.
+        sockets_dir = Path(cfg.obtain('datalad.locations.sockets')) \
+            / f'tests-{os.getpid()}'
+        _TEMP_PATHS_GENERATED.append(str(sockets_dir))
+        m.enter_context(patch.dict(
+            os.environ, {'DATALAD_LOCATIONS_SOCKETS': str(sockets_dir)}))
+
         # Re-load ConfigManager, since otherwise it won't consider global config
         # from new $HOME (see gh-4153
         cfg.reload(force=True)
@@ -243,6 +258,28 @@ def setup_package():
             test_http_server = None
         else:
             lgr.debug("For some reason global http_server was not set/running, thus not stopping")
+
+        # Stop this session's SSH ControlMasters while their sockets, which
+        # are removed below, still exist; otherwise they linger for
+        # ControlPersist.  Not only via ssh_manager, which does not know the
+        # ones datalad-sshrun opened for git and git-annex.
+        # NB allow_fail=False swallows errors (inverted, see close())
+        ssh_manager.close(allow_fail=False)
+        if not on_windows and sockets_dir.is_dir():
+            for sock in sockets_dir.iterdir():
+                if not sock.is_socket():
+                    continue
+                try:
+                    # with ControlPath given, the host name is not used
+                    subprocess.run(
+                        [cfg.obtain('datalad.ssh.executable'),
+                         '-o', f'ControlPath={sock}', '-O', 'exit',
+                         'datalad-test'],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL, timeout=10, check=False)
+                except (OSError, subprocess.SubprocessError) as exc:
+                    lgr.debug("Could not stop SSH ControlMaster at %s: %s",
+                              sock, CapturedException(exc))
 
         if len(_TEMP_PATHS_GENERATED):
             msg = "Removing %d dirs/files: %s" % (len(_TEMP_PATHS_GENERATED), ', '.join(_TEMP_PATHS_GENERATED))
