@@ -2,6 +2,171 @@
 
 Change log
 **********
+1.8.1 (2026-12-26)
+==================
+
+Bug Fixes
+---------
+
+- Close a subprocess’s stdout/stderr pipes as soon as the reader thread
+  sees EOF, so a consumer that stops reading early
+  (e.g. ``GitRepo.is_with_annex()``) no longer leaks file descriptors
+  until garbage collection. Fixes
+  `#7932 <https://github.com/datalad/datalad/issues/7932>`__ via `PR
+  #7971 <https://github.com/datalad/datalad/pull/7971>`__ (by
+  `@syahra712 <https://github.com/syahra712>`__)
+
+- ``LineSplitter`` no longer reports an extra empty line when a
+  ``"\r\n"`` line ending is split between two chunks of subprocess
+  output, which could shift ``BatchedCommand`` replies by one. Via `PR
+  #7989 <https://github.com/datalad/datalad/pull/7989>`__ (by
+  `@syahra712 <https://github.com/syahra712>`__)
+
+- On Windows, ``clone`` from a local RIA store (``ria+file:///C:/...``)
+  no longer fails in ``git annex init`` with
+  ``"/C:/..." is not absolute``: URLs keep the drive letter’s colon
+  unescaped. (`PR
+  #7993 <https://github.com/datalad/datalad/pull/7993>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+- Files in a tarball containing symlinks or hard links can again be
+  retrieved from the ``datalad-archives`` special remote on filesystems
+  without links, such as VFAT, with 7-Zip 21 or later: the links are
+  extracted as copies of their targets. (`PR
+  #7994 <https://github.com/datalad/datalad/pull/7994>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+- A provider config whose ``url_re`` (or ``failure_re``/``success_re``)
+  is written as a multi-line value starting on the next line no longer
+  matches every URL: the empty patterns such values produce are now
+  dropped. Via `PR
+  #7995 <https://github.com/datalad/datalad/pull/7995>`__ (by
+  `@syahra712 <https://github.com/syahra712>`__)
+
+- ``EnsureBool`` now accepts ``bytes`` labels such as ``b"yes"`` or
+  ``b"off"``, as its type check always allowed, instead of raising
+  ``ValueError``. Via `PR
+  #7998 <https://github.com/datalad/datalad/pull/7998>`__ (by
+  `@syahra712 <https://github.com/syahra712>`__)
+
+- ``datalad.support.json_py.load`` now honors an explicit ``compressed``
+  argument when it re-reads a file to repair its content, instead of
+  guessing from the file name. Via `PR
+  #8000 <https://github.com/datalad/datalad/pull/8000>`__ (by
+  `@syahra712 <https://github.com/syahra712>`__)
+
+- ``datalad create-sibling`` no longer leaks the current date into the
+  git-annex branch of a dataset created with ``--fake-dates``: the
+  sibling’s ``git annex init`` now uses fake dates too. (`PR
+  #8006 <https://github.com/datalad/datalad/pull/8006>`__) (by
+  `@bpinsard <https://github.com/bpinsard>`__)
+
+- ``datalad.support.json_py.dump`` no longer fails with
+  ``FileNotFoundError`` when given a file name without a directory part,
+  such as ``dump(obj, "x.json")``. Via `PR
+  #8010 <https://github.com/datalad/datalad/pull/8010>`__ (by
+  `@syahra712 <https://github.com/syahra712>`__)
+
+- SSH connections to a non-default port, such as an SSH tunnel to a RIA
+  store, no longer fall back to port 22 and prompt for a password when
+  the shared connection was closed meanwhile, e.g. by a concurrent
+  transfer. Port, identity file and IP version are now passed on every
+  call. (`PR #8011 <https://github.com/datalad/datalad/pull/8011>`__)
+  (by `@bpinsard <https://github.com/bpinsard>`__)
+
+Documentation
+-------------
+
+- Guidance for AI coding assistants moves from ``CLAUDE.md`` to
+  ``AGENTS.md``, read by most of them, and requires every pull request
+  to include its own ``changelog.d/pr-NUMBER.md`` fragment. (`PR
+  #7990 <https://github.com/datalad/datalad/pull/7990>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+Internal
+--------
+
+- The cron-only minimum-Git CI job builds on ``ubuntu-24.04``, since Git
+  2.31.0 no longer compiles against ``ubuntu-latest``\ ’s libcurl. (`PR
+  #7983 <https://github.com/datalad/datalad/pull/7983>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+- The CI ``Run tests`` step is bounded at 90 minutes, so a deadlocked
+  test fails the job promptly instead of running into GitHub’s 6h
+  default. ``--fail-slow`` cannot catch that case, since it only judges
+  a test that returned. pytest’s ``faulthandler_timeout`` is also
+  enabled, dumping every thread’s stack after 600s so that such a hang
+  is diagnosable from the job log – including on Windows, where
+  ``signal_timeout()`` is a no-op for lack of ``SIGALRM``. (`PR
+  #7983 <https://github.com/datalad/datalad/pull/7983>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+- The benchmarks CI job compares the PR’s own benchmarks, including
+  newly added ones, against its merge target, and posts a short summary
+  of significantly slower or faster benchmarks to the PR, also for PRs
+  from forks. (`PR
+  #7992 <https://github.com/datalad/datalad/pull/7992>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+- The “Extensions” CI workflow tests ``datalad-container`` with Docker’s
+  classic image store, since its docker adapter does not support the
+  containerd image store, the default of Docker 29, yet. (`PR
+  #7996 <https://github.com/datalad/datalad/pull/7996>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+- The benchmark suite runs again with current ``asv``, which now has to
+  be used with ``asv-runner`` 0.3.1 or later, and without
+  ``datalad-deprecated`` installed, skipping the ``ls`` benchmarks in
+  that case. (`PR
+  #8001 <https://github.com/datalad/datalad/pull/8001>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+- The ``typing`` CI job passes again with mypy 2.5.0, after annotating
+  the submodule records built when saving new subdatasets. (`PR
+  #8023 <https://github.com/datalad/datalad/pull/8023>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+- The release workflow no longer fails on the changelog fragment of `PR
+  #8001 <https://github.com/datalad/datalad/pull/8001>`__, which was
+  named after an issue instead of the PR. (`PR
+  #8025 <https://github.com/datalad/datalad/pull/8025>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+Performance
+-----------
+
+- ``GitRepo.get_submodules_()``, and thus ``datalad subdatasets`` given
+  paths, matches subdataset paths against the path constraints about
+  3-4x faster, which helps in datasets with many subdatasets. (`PR
+  #7986 <https://github.com/datalad/datalad/pull/7986>`__) (by
+  `@dexhunter <https://github.com/dexhunter>`__)
+
+Tests
+-----
+
+- ``test_producer_future_key`` no longer expects ``ProducerConsumer`` to
+  preserve the producer’s order when running more than one job, which it
+  has never promised. (`PR
+  #7983 <https://github.com/datalad/datalad/pull/7983>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+- ``test_binary_data`` generates its binary payload locally instead of
+  downloading a github blob page, which served HTML rather than binary
+  data and made the test fail whenever github returned a 5xx. It is also
+  split into ``test_binary_data_ssh`` and ``test_binary_data_local``, so
+  the local variant runs when SSH tests are disabled. (`PR
+  #7983 <https://github.com/datalad/datalad/pull/7983>`__) (by
+  `@yarikoptic <https://github.com/yarikoptic>`__)
+
+- ``test_get_open_files`` waits for the terminated child process to exit
+  before checking that no files are reported open, so it no longer fails
+  on single-CPU systems. Fixes
+  `#7985 <https://github.com/datalad/datalad/issues/7985>`__ via `PR
+  #7987 <https://github.com/datalad/datalad/pull/7987>`__ (by
+  `@sanvila <https://github.com/sanvila>`__)
+
+.. _section-1:
+
 1.8.0 (2026-11-03)
 ==================
 
@@ -29,6 +194,8 @@ Enhancements and New Features
   #7871 <https://github.com/datalad/datalad/pull/7871>`__ (by
   `@just-meng <https://github.com/just-meng>`__)
 
+.. _bug-fixes-1:
+
 Bug Fixes
 ---------
 
@@ -43,12 +210,12 @@ Bug Fixes
   ones overrule earlier ones as the caller intends. (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-1:
+.. _section-2:
 
 1.7.4 (2026-11-02)
 ==================
 
-.. _bug-fixes-1:
+.. _bug-fixes-2:
 
 Bug Fixes
 ---------
@@ -58,6 +225,8 @@ Bug Fixes
   #7534 <https://github.com/datalad/datalad/pull/7534>`__ (by
   `@fazledyn-or <https://github.com/fazledyn-or>`__)
 
+.. _internal-1:
+
 Internal
 --------
 
@@ -66,7 +235,7 @@ Internal
   #7978 <https://github.com/datalad/datalad/pull/7978>`__) (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-2:
+.. _section-3:
 
 1.7.3 (2026-10-31)
 ==================
@@ -85,7 +254,7 @@ Enhancements and New Features
   #7976 <https://github.com/datalad/datalad/pull/7976>`__) (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-3:
+.. _section-4:
 
 1.7.2 (2026-10-27)
 ==================
@@ -103,7 +272,7 @@ Enhancements and New Features
   #7973 <https://github.com/datalad/datalad/pull/7973>`__) (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _bug-fixes-2:
+.. _bug-fixes-3:
 
 Bug Fixes
 ---------
@@ -139,7 +308,7 @@ Bug Fixes
   #7970 <https://github.com/datalad/datalad/pull/7970>`__) (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-1:
+.. _internal-2:
 
 Internal
 --------
@@ -161,6 +330,8 @@ Internal
   cannot see the NFS mount. (`PR
   #7970 <https://github.com/datalad/datalad/pull/7970>`__) (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
+
+.. _tests-1:
 
 Tests
 -----
@@ -186,7 +357,7 @@ Tests
   #7943 <https://github.com/datalad/datalad/pull/7943>`__ (by
   `@just-meng <https://github.com/just-meng>`__)
 
-.. _section-4:
+.. _section-5:
 
 1.7.1 (2026-10-06)
 ==================
@@ -201,7 +372,7 @@ Enhancements and New Features
   file. Fixes `#7939 <https://github.com/datalad/datalad/issues/7939>`__
   (by `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-5:
+.. _section-6:
 
 1.7.0 (2026-10-05)
 ==================
@@ -249,7 +420,7 @@ Enhancements and New Features
   `#7917 <https://github.com/datalad/datalad/issues/7917>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _bug-fixes-3:
+.. _bug-fixes-4:
 
 Bug Fixes
 ---------
@@ -274,7 +445,7 @@ Bug Fixes
   #7930 <https://github.com/datalad/datalad/pull/7930>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-2:
+.. _internal-3:
 
 Internal
 --------
@@ -289,12 +460,12 @@ Internal
   fast-forwarding ``maint`` afterwards. (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-6:
+.. _section-7:
 
 1.6.6 (2026-10-05)
 ==================
 
-.. _bug-fixes-4:
+.. _bug-fixes-5:
 
 Bug Fixes
 ---------
@@ -317,7 +488,7 @@ Bug Fixes
   `#7955 <https://github.com/datalad/datalad/issues/7955>`__ (by
   `@just-meng <https://github.com/just-meng>`__)
 
-.. _tests-1:
+.. _tests-2:
 
 Tests
 -----
@@ -331,12 +502,12 @@ Tests
   includes unicode characters, which it had lacked since 1.3.2. (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-7:
+.. _section-8:
 
 1.6.5 (2026-09-30)
 ==================
 
-.. _bug-fixes-5:
+.. _bug-fixes-6:
 
 Bug Fixes
 ---------
@@ -375,7 +546,7 @@ Bug Fixes
   #7945 <https://github.com/datalad/datalad/pull/7945>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-8:
+.. _section-9:
 
 1.6.4 (2026-09-24)
 ==================
@@ -393,7 +564,7 @@ Enhancements and New Features
   #7931 <https://github.com/datalad/datalad/pull/7931>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _bug-fixes-6:
+.. _bug-fixes-7:
 
 Bug Fixes
 ---------
@@ -416,7 +587,7 @@ Bug Fixes
   POSIX server got the whole listing back as one entry. Latent: the only
   caller tests the result for emptiness, which survived the bad split.
 
-.. _internal-3:
+.. _internal-4:
 
 Internal
 --------
@@ -426,7 +597,7 @@ Internal
   affinity mask. The two differ under cgroups/containers/CI runners, and
   ``AnnexRepo`` derives its default ``--jobs`` from the former.
 
-.. _tests-2:
+.. _tests-3:
 
 Tests
 -----
@@ -524,7 +695,7 @@ Tests
   ``@turtle`` and ``@integration`` but was ``_``-prefixed and so never
   collected, and did little but wait out a 900 s STS token.
 
-.. _section-9:
+.. _section-10:
 
 1.6.3 (2026-09-17)
 ==================
@@ -539,7 +710,7 @@ Enhancements and New Features
   #7903 <https://github.com/datalad/datalad/pull/7903>`__ (by
   `@copilot-swe-agent <https://github.com/apps/copilot-swe-agent>`__)
 
-.. _bug-fixes-7:
+.. _bug-fixes-8:
 
 Bug Fixes
 ---------
@@ -574,12 +745,12 @@ Bug Fixes
   handles undecodable file names. Via `PR
   #7924 <https://github.com/datalad/datalad/pull/7924>`__
 
-.. _section-10:
+.. _section-11:
 
 1.6.2 (2026-08-13)
 ==================
 
-.. _tests-3:
+.. _tests-4:
 
 Tests
 -----
@@ -589,12 +760,12 @@ Tests
   #7898 <https://github.com/datalad/datalad/pull/7898>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-11:
+.. _section-12:
 
 1.6.1 (2026-07-23)
 ==================
 
-.. _bug-fixes-8:
+.. _bug-fixes-9:
 
 Bug Fixes
 ---------
@@ -648,7 +819,7 @@ Dependencies
   #7887 <https://github.com/datalad/datalad/pull/7887>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-4:
+.. _internal-5:
 
 Internal
 --------
@@ -668,7 +839,7 @@ Internal
   `PR #7886 <https://github.com/datalad/datalad/pull/7886>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-12:
+.. _section-13:
 
 1.6.0 (2026-06-09)
 ==================
@@ -691,7 +862,7 @@ Enhancements and New Features
   `PR #7606 <https://github.com/datalad/datalad/pull/7606>`__ (by
   `@bpinsard <https://github.com/bpinsard>`__)
 
-.. _tests-4:
+.. _tests-5:
 
 Tests
 -----
@@ -705,7 +876,7 @@ Tests
   #7876 <https://github.com/datalad/datalad/pull/7876>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-13:
+.. _section-14:
 
 1.5.0 (2026-06-04)
 ==================
@@ -729,7 +900,7 @@ Enhancements and New Features
   #7839 <https://github.com/datalad/datalad/pull/7839>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _bug-fixes-9:
+.. _bug-fixes-10:
 
 Bug Fixes
 ---------
@@ -805,6 +976,8 @@ Bug Fixes
   #7868 <https://github.com/datalad/datalad/pull/7868>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
+.. _performance-1:
+
 Performance
 -----------
 
@@ -819,7 +992,7 @@ Performance
   `#6657 <https://github.com/datalad/datalad/issues/6657>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-5:
+.. _tests-6:
 
 Tests
 -----
@@ -860,12 +1033,12 @@ Tests
   #7859 <https://github.com/datalad/datalad/pull/7859>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-14:
+.. _section-15:
 
 1.4.1 (2026-04-08)
 ==================
 
-.. _bug-fixes-10:
+.. _bug-fixes-11:
 
 Bug Fixes
 ---------
@@ -875,7 +1048,7 @@ Bug Fixes
   #7832 <https://github.com/datalad/datalad/pull/7832>`__ (by
   `@jkonieczny2 <https://github.com/jkonieczny2>`__)
 
-.. _tests-6:
+.. _tests-7:
 
 Tests
 -----
@@ -884,7 +1057,7 @@ Tests
   failing with ``ImportError``. (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-15:
+.. _section-16:
 
 1.4.0 (2026-04-01)
 ==================
@@ -913,6 +1086,8 @@ Enhancements and New Features
   #7785 <https://github.com/datalad/datalad/pull/7785>`__ (by
   `@asmacdo <https://github.com/asmacdo>`__)
 
+.. _documentation-1:
+
 Documentation
 -------------
 
@@ -932,12 +1107,12 @@ Enhancements
   #7811 <https://github.com/datalad/datalad/pull/7811>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-16:
+.. _section-17:
 
 1.3.4 (2026-03-17)
 ==================
 
-.. _bug-fixes-11:
+.. _bug-fixes-12:
 
 Bug Fixes
 ---------
@@ -962,12 +1137,12 @@ Bug Fixes
   #7828 <https://github.com/datalad/datalad/pull/7828>`__ (by
   `@just-meng <https://github.com/just-meng>`__)
 
-.. _section-17:
+.. _section-18:
 
 1.3.3 (2026-03-12)
 ==================
 
-.. _bug-fixes-12:
+.. _bug-fixes-13:
 
 Bug Fixes
 ---------
@@ -985,12 +1160,12 @@ Bug Fixes
   #7770 <https://github.com/datalad/datalad/pull/7770>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-18:
+.. _section-19:
 
 1.3.2 (2026-03-05)
 ==================
 
-.. _bug-fixes-13:
+.. _bug-fixes-14:
 
 Bug Fixes
 ---------
@@ -1004,7 +1179,7 @@ Bug Fixes
   #7807 <https://github.com/datalad/datalad/pull/7807>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _documentation-1:
+.. _documentation-2:
 
 Documentation
 -------------
@@ -1013,7 +1188,7 @@ Documentation
   #7813 <https://github.com/datalad/datalad/pull/7813>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-7:
+.. _tests-8:
 
 Tests
 -----
@@ -1026,12 +1201,12 @@ Tests
   `PR #7814 <https://github.com/datalad/datalad/pull/7814>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-19:
+.. _section-20:
 
 1.3.1 (2026-02-01)
 ==================
 
-.. _bug-fixes-14:
+.. _bug-fixes-15:
 
 Bug Fixes
 ---------
@@ -1045,7 +1220,7 @@ Bug Fixes
   `PR #7799 <https://github.com/datalad/datalad/pull/7799>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-20:
+.. _section-21:
 
 1.3.0 (2026-01-17)
 ==================
@@ -1059,7 +1234,7 @@ Enhancements and New Features
   #7777 <https://github.com/datalad/datalad/pull/7777>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _bug-fixes-15:
+.. _bug-fixes-16:
 
 Bug Fixes
 ---------
@@ -1069,7 +1244,7 @@ Bug Fixes
   `PR #7775 <https://github.com/datalad/datalad/pull/7775>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _documentation-2:
+.. _documentation-3:
 
 Documentation
 -------------
@@ -1079,7 +1254,7 @@ Documentation
   #7788 <https://github.com/datalad/datalad/pull/7788>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-8:
+.. _tests-9:
 
 Tests
 -----
@@ -1097,7 +1272,7 @@ Tests
   #7787 <https://github.com/datalad/datalad/pull/7787>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-21:
+.. _section-22:
 
 1.2.3 (2025-10-30)
 ==================
@@ -1111,7 +1286,7 @@ Dependencies
   #7693 <https://github.com/datalad/datalad/pull/7693>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-9:
+.. _tests-10:
 
 Tests
 -----
@@ -1120,12 +1295,12 @@ Tests
   ATM. `PR #7758 <https://github.com/datalad/datalad/pull/7758>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-22:
+.. _section-23:
 
 1.2.2 (2025-10-15)
 ==================
 
-.. _bug-fixes-16:
+.. _bug-fixes-17:
 
 Bug Fixes
 ---------
@@ -1135,7 +1310,7 @@ Bug Fixes
   #7730 <https://github.com/datalad/datalad/pull/7730>`__ (by
   `@malikwirin <https://github.com/malikwirin>`__)
 
-.. _documentation-3:
+.. _documentation-4:
 
 Documentation
 -------------
@@ -1144,7 +1319,7 @@ Documentation
   `PR #7734 <https://github.com/datalad/datalad/pull/7734>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-5:
+.. _internal-6:
 
 Internal
 --------
@@ -1153,7 +1328,7 @@ Internal
   #7740 <https://github.com/datalad/datalad/pull/7740>`__ (by
   `@lschr <https://github.com/lschr>`__)
 
-.. _tests-10:
+.. _tests-11:
 
 Tests
 -----
@@ -1175,12 +1350,12 @@ Tests
   #7755 <https://github.com/datalad/datalad/pull/7755>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-23:
+.. _section-24:
 
 1.2.1 (2025-07-02)
 ==================
 
-.. _bug-fixes-17:
+.. _bug-fixes-18:
 
 Bug Fixes
 ---------
@@ -1195,7 +1370,7 @@ Bug Fixes
   #7731 <https://github.com/datalad/datalad/pull/7731>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-24:
+.. _section-25:
 
 1.2.0 (2025-05-21)
 ==================
@@ -1210,7 +1385,7 @@ Enhancements and New Features
   #7656 <https://github.com/datalad/datalad/pull/7656>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-6:
+.. _internal-7:
 
 Internal
 --------
@@ -1220,12 +1395,12 @@ Internal
   #7590 <https://github.com/datalad/datalad/pull/7590>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-25:
+.. _section-26:
 
 1.1.6 (2025-05-18)
 ==================
 
-.. _documentation-4:
+.. _documentation-5:
 
 Documentation
 -------------
@@ -1234,7 +1409,7 @@ Documentation
   #7716 <https://github.com/datalad/datalad/pull/7716>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-11:
+.. _tests-12:
 
 Tests
 -----
@@ -1244,12 +1419,12 @@ Tests
   #7710 <https://github.com/datalad/datalad/pull/7710>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-26:
+.. _section-27:
 
 1.1.5 (2024-12-15)
 ==================
 
-.. _tests-12:
+.. _tests-13:
 
 Tests
 -----
@@ -1266,12 +1441,12 @@ Tests
   #7692 <https://github.com/datalad/datalad/pull/7692>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-27:
+.. _section-28:
 
 1.1.4 (2024-11-18)
 ==================
 
-.. _bug-fixes-18:
+.. _bug-fixes-19:
 
 Bug Fixes
 ---------
@@ -1304,7 +1479,7 @@ Bug Fixes
   #7682 <https://github.com/datalad/datalad/pull/7682>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _performance-1:
+.. _performance-2:
 
 Performance
 -----------
@@ -1314,7 +1489,7 @@ Performance
   #7655 <https://github.com/datalad/datalad/pull/7655>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-13:
+.. _tests-14:
 
 Tests
 -----
@@ -1330,12 +1505,12 @@ Tests
   #7649 <https://github.com/datalad/datalad/pull/7649>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-28:
+.. _section-29:
 
 1.1.3 (2024-08-08)
 ==================
 
-.. _tests-14:
+.. _tests-15:
 
 Tests
 -----
@@ -1345,12 +1520,12 @@ Tests
   #7640 <https://github.com/datalad/datalad/pull/7640>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-29:
+.. _section-30:
 
 1.1.2 (2024-07-25)
 ==================
 
-.. _bug-fixes-19:
+.. _bug-fixes-20:
 
 Bug Fixes
 ---------
@@ -1366,12 +1541,12 @@ Bug Fixes
   #7636 <https://github.com/datalad/datalad/pull/7636>`__ (by
   `@christian-monch <https://github.com/christian-monch>`__)
 
-.. _section-30:
+.. _section-31:
 
 1.1.1 (2024-07-03)
 ==================
 
-.. _bug-fixes-20:
+.. _bug-fixes-21:
 
 Bug Fixes
 ---------
@@ -1381,7 +1556,7 @@ Bug Fixes
   `PR #7450 <https://github.com/datalad/datalad/pull/7450>`__ (by
   `@adswa <https://github.com/adswa>`__)
 
-.. _documentation-5:
+.. _documentation-6:
 
 Documentation
 -------------
@@ -1390,7 +1565,7 @@ Documentation
   #7550 <https://github.com/datalad/datalad/pull/7550>`__ (by
   `@alliesw <https://github.com/alliesw>`__)
 
-.. _internal-7:
+.. _internal-8:
 
 Internal
 --------
@@ -1400,7 +1575,7 @@ Internal
   #7621 <https://github.com/datalad/datalad/pull/7621>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-15:
+.. _tests-16:
 
 Tests
 -----
@@ -1419,7 +1594,7 @@ Tests
   #7622 <https://github.com/datalad/datalad/pull/7622>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-31:
+.. _section-32:
 
 1.1.0 (2024-06-06)
 ==================
@@ -1440,7 +1615,7 @@ Dependencies
   - no download progress indication,
   - no “Range” support (for partial downloads).
 
-.. _internal-8:
+.. _internal-9:
 
 Internal
 --------
@@ -1449,12 +1624,12 @@ Internal
   standard mode, removing our custom method. `PR
   #7340 <https://github.com/datalad/datalad/pull/7340>`__
 
-.. _section-32:
+.. _section-33:
 
 1.0.3 (2024-06-06)
 ==================
 
-.. _bug-fixes-21:
+.. _bug-fixes-22:
 
 Bug Fixes
 ---------
@@ -1468,7 +1643,7 @@ Bug Fixes
   #7603 <https://github.com/datalad/datalad/pull/7603>`__ (by
   `@dguibert <https://github.com/dguibert>`__)
 
-.. _internal-9:
+.. _internal-10:
 
 Internal
 --------
@@ -1477,7 +1652,7 @@ Internal
   #7610 <https://github.com/datalad/datalad/pull/7610>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-16:
+.. _tests-17:
 
 Tests
 -----
@@ -1497,12 +1672,12 @@ Tests
   #7601 <https://github.com/datalad/datalad/pull/7601>`__ (by
   `@jwodder <https://github.com/jwodder>`__)
 
-.. _section-33:
+.. _section-34:
 
 1.0.2 (2024-04-19)
 ==================
 
-.. _tests-17:
+.. _tests-18:
 
 Tests
 -----
@@ -1511,12 +1686,12 @@ Tests
   failures. `PR #7581 <https://github.com/datalad/datalad/pull/7581>`__
   (by `@christian-monch <https://github.com/christian-monch>`__)
 
-.. _section-34:
+.. _section-35:
 
 1.0.1 (2024-04-17)
 ==================
 
-.. _internal-10:
+.. _internal-11:
 
 Internal
 --------
@@ -1526,7 +1701,7 @@ Internal
   implementation behavior in the same way than other DataLad components.
   (by `@mih <https://github.com/mih>`__)
 
-.. _section-35:
+.. _section-36:
 
 1.0.0 (2024-04-06)
 ==================
@@ -1550,7 +1725,7 @@ Enhancements and New Features
   #7431 <https://github.com/datalad/datalad/pull/7431>`__ (by
   `@adswa <https://github.com/adswa>`__)
 
-.. _section-36:
+.. _section-37:
 
 0.19.6 (2024-02-02)
 ===================
@@ -1565,7 +1740,7 @@ Enhancements and New Features
   #7551 <https://github.com/datalad/datalad/pull/7551>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-11:
+.. _internal-12:
 
 Internal
 --------
@@ -1578,12 +1753,12 @@ Internal
   #7553 <https://github.com/datalad/datalad/pull/7553>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-37:
+.. _section-38:
 
 0.19.5 (2023-12-28)
 ===================
 
-.. _tests-18:
+.. _tests-19:
 
 Tests
 -----
@@ -1594,12 +1769,12 @@ Tests
   #7544 <https://github.com/datalad/datalad/pull/7544>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-38:
+.. _section-39:
 
 0.19.4 (2023-12-13)
 ===================
 
-.. _bug-fixes-22:
+.. _bug-fixes-23:
 
 Bug Fixes
 ---------
@@ -1614,7 +1789,7 @@ Bug Fixes
   #7530 <https://github.com/datalad/datalad/pull/7530>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _documentation-6:
+.. _documentation-7:
 
 Documentation
 -------------
@@ -1624,7 +1799,7 @@ Documentation
   #7500 <https://github.com/datalad/datalad/pull/7500>`__ (by
   `@christian-monch <https://github.com/christian-monch>`__)
 
-.. _internal-12:
+.. _internal-13:
 
 Internal
 --------
@@ -1638,7 +1813,7 @@ Internal
   #7502 <https://github.com/datalad/datalad/pull/7502>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-19:
+.. _tests-20:
 
 Tests
 -----
@@ -1665,12 +1840,12 @@ Tests
   #7541 <https://github.com/datalad/datalad/pull/7541>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-39:
+.. _section-40:
 
 0.19.3 (2023-08-10)
 ===================
 
-.. _bug-fixes-23:
+.. _bug-fixes-24:
 
 Bug Fixes
 ---------
@@ -1698,7 +1873,7 @@ Bug Fixes
   #7472 <https://github.com/datalad/datalad/pull/7472>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _documentation-7:
+.. _documentation-8:
 
 Documentation
 -------------
@@ -1709,7 +1884,7 @@ Documentation
   #7460 <https://github.com/datalad/datalad/pull/7460>`__ (by
   `@mslw <https://github.com/mslw>`__)
 
-.. _internal-13:
+.. _internal-14:
 
 Internal
 --------
@@ -1723,7 +1898,7 @@ Internal
   #7439 <https://github.com/datalad/datalad/pull/7439>`__ (by
   `@jwodder <https://github.com/jwodder>`__)
 
-.. _tests-20:
+.. _tests-21:
 
 Tests
 -----
@@ -1732,12 +1907,12 @@ Tests
   issues. `PR #7467 <https://github.com/datalad/datalad/pull/7467>`__
   (by `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-40:
+.. _section-41:
 
 0.19.2 (2023-07-03)
 ===================
 
-.. _bug-fixes-24:
+.. _bug-fixes-25:
 
 Bug Fixes
 ---------
@@ -1748,7 +1923,7 @@ Bug Fixes
   #7443 <https://github.com/datalad/datalad/pull/7443>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _documentation-8:
+.. _documentation-9:
 
 Documentation
 -------------
@@ -1758,12 +1933,12 @@ Documentation
   #7445 <https://github.com/datalad/datalad/pull/7445>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-41:
+.. _section-42:
 
 0.19.1 (2023-06-26)
 ===================
 
-.. _internal-14:
+.. _internal-15:
 
 Internal
 --------
@@ -1774,7 +1949,7 @@ Internal
   #7372 <https://github.com/datalad/datalad/pull/7372>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-21:
+.. _tests-22:
 
 Tests
 -----
@@ -1784,7 +1959,7 @@ Tests
   `PR #7372 <https://github.com/datalad/datalad/pull/7372>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-42:
+.. _section-43:
 
 0.19.0 (2023-06-14)
 ===================
@@ -1806,7 +1981,7 @@ Enhancements and New Features
   `@jsheunis <https://github.com/jsheunis>`__ and
   `@adswa <https://github.com/adswa>`__)
 
-.. _bug-fixes-25:
+.. _bug-fixes-26:
 
 Bug Fixes
 ---------
@@ -1829,7 +2004,7 @@ Dependencies
   #7330 <https://github.com/datalad/datalad/pull/7330>`__ (by
   `@mslw <https://github.com/mslw>`__)
 
-.. _documentation-9:
+.. _documentation-10:
 
 Documentation
 -------------
@@ -1838,7 +2013,7 @@ Documentation
   #7310 <https://github.com/datalad/datalad/pull/7310>`__ (by
   `@jsheunis <https://github.com/jsheunis>`__)
 
-.. _tests-22:
+.. _tests-23:
 
 Tests
 -----
@@ -1848,12 +2023,12 @@ Tests
   #7261 <https://github.com/datalad/datalad/pull/7261>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-43:
+.. _section-44:
 
 0.18.5 (2023-06-13)
 ===================
 
-.. _bug-fixes-26:
+.. _bug-fixes-27:
 
 Bug Fixes
 ---------
@@ -1876,7 +2051,7 @@ Bug Fixes
   #7418 <https://github.com/datalad/datalad/pull/7418>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _documentation-10:
+.. _documentation-11:
 
 Documentation
 -------------
@@ -1886,7 +2061,7 @@ Documentation
   #7412 <https://github.com/datalad/datalad/pull/7412>`__ (by
   `@jwodder <https://github.com/jwodder>`__)
 
-.. _internal-15:
+.. _internal-16:
 
 Internal
 --------
@@ -1897,7 +2072,7 @@ Internal
   #7392 <https://github.com/datalad/datalad/pull/7392>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-23:
+.. _tests-24:
 
 Tests
 -----
@@ -1911,12 +2086,12 @@ Tests
   #7422 <https://github.com/datalad/datalad/pull/7422>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-44:
+.. _section-45:
 
 0.18.4 (2023-05-16)
 ===================
 
-.. _bug-fixes-27:
+.. _bug-fixes-28:
 
 Bug Fixes
 ---------
@@ -1927,7 +2102,7 @@ Bug Fixes
   #7357 <https://github.com/datalad/datalad/pull/7357>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _documentation-11:
+.. _documentation-12:
 
 Documentation
 -------------
@@ -1938,7 +2113,7 @@ Documentation
   #7385 <https://github.com/datalad/datalad/pull/7385>`__ (by
   `@mslw <https://github.com/mslw>`__)
 
-.. _internal-16:
+.. _internal-17:
 
 Internal
 --------
@@ -1947,7 +2122,7 @@ Internal
   #7341 <https://github.com/datalad/datalad/pull/7341>`__ (by
   `@jwodder <https://github.com/jwodder>`__)
 
-.. _tests-24:
+.. _tests-25:
 
 Tests
 -----
@@ -1961,12 +2136,12 @@ Tests
     snapshots.d.o
   - use specific miniconda installer for py 3.7.
 
-.. _section-45:
+.. _section-46:
 
 0.18.3 (2023-03-25)
 ===================
 
-.. _bug-fixes-28:
+.. _bug-fixes-29:
 
 Bug Fixes
 ---------
@@ -2010,7 +2185,7 @@ Bug Fixes
   #7355 <https://github.com/datalad/datalad/pull/7355>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _documentation-12:
+.. _documentation-13:
 
 Documentation
 -------------
@@ -2020,7 +2195,7 @@ Documentation
   #7289 <https://github.com/datalad/datalad/pull/7289>`__ (by
   `@mslw <https://github.com/mslw>`__)
 
-.. _internal-17:
+.. _internal-18:
 
 Internal
 --------
@@ -2050,7 +2225,7 @@ Internal
   #7339 <https://github.com/datalad/datalad/pull/7339>`__ (by
   `@jwodder <https://github.com/jwodder>`__)
 
-.. _tests-25:
+.. _tests-26:
 
 Tests
 -----
@@ -2069,12 +2244,12 @@ Tests
   #7353 <https://github.com/datalad/datalad/pull/7353>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-46:
+.. _section-47:
 
 0.18.2 (2023-02-27)
 ===================
 
-.. _bug-fixes-29:
+.. _bug-fixes-30:
 
 Bug Fixes
 ---------
@@ -2106,7 +2281,7 @@ Dependencies
   #7263 <https://github.com/datalad/datalad/pull/7263>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-18:
+.. _internal-19:
 
 Internal
 --------
@@ -2115,7 +2290,7 @@ Internal
   tox.ini. `PR #7271 <https://github.com/datalad/datalad/pull/7271>`__
   (by `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-26:
+.. _tests-27:
 
 Tests
 -----
@@ -2125,12 +2300,12 @@ Tests
   `PR #7260 <https://github.com/datalad/datalad/pull/7260>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-47:
+.. _section-48:
 
 0.18.1 (2023-01-16)
 ===================
 
-.. _bug-fixes-30:
+.. _bug-fixes-31:
 
 Bug Fixes
 ---------
@@ -2142,7 +2317,7 @@ Bug Fixes
   #7249 <https://github.com/datalad/datalad/pull/7249>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _documentation-13:
+.. _documentation-14:
 
 Documentation
 -------------
@@ -2151,7 +2326,7 @@ Documentation
   #7245 <https://github.com/datalad/datalad/pull/7245>`__ (by
   `@matrss <https://github.com/matrss>`__)
 
-.. _performance-2:
+.. _performance-3:
 
 Performance
 -----------
@@ -2162,7 +2337,7 @@ Performance
   #7250 <https://github.com/datalad/datalad/pull/7250>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _section-48:
+.. _section-49:
 
 0.18.0 (2022-12-31)
 ===================
@@ -2239,7 +2414,7 @@ Enhancements and New Features
   #7235 <https://github.com/datalad/datalad/pull/7235>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _bug-fixes-31:
+.. _bug-fixes-32:
 
 Bug Fixes
 ---------
@@ -2251,7 +2426,7 @@ Bug Fixes
   #6952 <https://github.com/datalad/datalad/pull/6952>`__ (by
   `@adswa <https://api.github.com/users/adswa>`__)
 
-.. _documentation-14:
+.. _documentation-15:
 
 Documentation
 -------------
@@ -2286,7 +2461,7 @@ Documentation
   #7204 <https://github.com/datalad/datalad/pull/7204>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-19:
+.. _internal-20:
 
 Internal
 --------
@@ -2329,7 +2504,7 @@ Internal
   #7170 <https://github.com/datalad/datalad/pull/7170>`__ (by
   `@adswa <https://github.com/adswa>`__)
 
-.. _performance-3:
+.. _performance-4:
 
 Performance
 -----------
@@ -2356,7 +2531,7 @@ Performance
   #7230 <https://github.com/datalad/datalad/pull/7230>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-27:
+.. _tests-28:
 
 Tests
 -----
@@ -2370,7 +2545,7 @@ Tests
   `PR #7176 <https://github.com/datalad/datalad/pull/7176>`__ (by
   `@adswa <https://api.github.com/users/adswa>`__)
 
-.. _section-49:
+.. _section-50:
 
 0.17.10 (2022-12-14)
 ====================
@@ -2394,7 +2569,7 @@ Enhancements and New Features
   #7210 <https://github.com/datalad/datalad/pull/7210>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _bug-fixes-32:
+.. _bug-fixes-33:
 
 Bug Fixes
 ---------
@@ -2452,7 +2627,7 @@ Bug Fixes
   #7226 <https://github.com/datalad/datalad/pull/7226>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _documentation-15:
+.. _documentation-16:
 
 Documentation
 -------------
@@ -2463,7 +2638,7 @@ Documentation
   #7155 <https://github.com/datalad/datalad/pull/7155>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _internal-20:
+.. _internal-21:
 
 Internal
 --------
@@ -2479,7 +2654,7 @@ Internal
   #7161 <https://github.com/datalad/datalad/pull/7161>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _tests-28:
+.. _tests-29:
 
 Tests
 -----
@@ -2500,12 +2675,12 @@ Tests
   via `PR #7209 <https://github.com/datalad/datalad/pull/7209>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _section-50:
+.. _section-51:
 
 0.17.9 (2022-11-07)
 ===================
 
-.. _bug-fixes-33:
+.. _bug-fixes-34:
 
 Bug Fixes
 ---------
@@ -2545,7 +2720,7 @@ Dependencies
   #7136 <https://github.com/datalad/datalad/pull/7136>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _internal-21:
+.. _internal-22:
 
 Internal
 --------
@@ -2561,7 +2736,7 @@ Internal
   #7118 <https://github.com/datalad/datalad/pull/7118>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-29:
+.. _tests-30:
 
 Tests
 -----
@@ -2581,12 +2756,12 @@ Tests
   #7130 <https://github.com/datalad/datalad/pull/7130>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _section-51:
+.. _section-52:
 
 0.17.8 (2022-10-24)
 ===================
 
-.. _bug-fixes-34:
+.. _bug-fixes-35:
 
 Bug Fixes
 ---------
@@ -2628,12 +2803,12 @@ Bug Fixes
   `PR #7103 <https://github.com/datalad/datalad/pull/7103>`__ (by
   `@mslw <https://github.com/mslw>`__)
 
-.. _section-52:
+.. _section-53:
 
 0.17.7 (2022-10-14)
 ===================
 
-.. _bug-fixes-35:
+.. _bug-fixes-36:
 
 Bug Fixes
 ---------
@@ -2652,7 +2827,7 @@ Bug Fixes
   `PR #7075 <https://github.com/datalad/datalad/pull/7075>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-22:
+.. _internal-23:
 
 Internal
 --------
@@ -2680,7 +2855,7 @@ Internal
   #7082 <https://github.com/datalad/datalad/pull/7082>`__ (by
   `@jwodder <https://github.com/jwodder>`__)
 
-.. _tests-30:
+.. _tests-31:
 
 Tests
 -----
@@ -2689,12 +2864,12 @@ Tests
   pass. `PR #7002 <https://github.com/datalad/datalad/pull/7002>`__ (by
   `@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _section-53:
+.. _section-54:
 
 0.17.6 (2022-09-21)
 ===================
 
-.. _bug-fixes-36:
+.. _bug-fixes-37:
 
 Bug Fixes
 ---------
@@ -2726,7 +2901,7 @@ Bug Fixes
   `PR #7049 <https://github.com/datalad/datalad/pull/7049>`__ (by
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-23:
+.. _internal-24:
 
 Internal
 --------
@@ -2739,7 +2914,7 @@ Internal
   #7024 <https://github.com/datalad/datalad/pull/7024>`__ (by
   `@jwodder <https://github.com/jwodder>`__)
 
-.. _tests-31:
+.. _tests-32:
 
 Tests
 -----
@@ -2812,7 +2987,7 @@ Bug Fix
   `#6978 <https://github.com/datalad/datalad/pull/6978>`__
   (`@christian-monch <https://github.com/christian-monch>`__)
 
-.. _tests-32:
+.. _tests-33:
 
 Tests
 -----
@@ -2977,7 +3152,7 @@ Pushed to ``maint``
 - DOC: fix capitalization of service names
   (`@aqw <https://github.com/aqw>`__)
 
-.. _tests-33:
+.. _tests-34:
 
 Tests
 -----
@@ -3135,7 +3310,7 @@ Deprecations and removals
   ``datalad.test``) were removed.
   `#6273 <https://github.com/datalad/datalad/pull/6273>`__ (by @jwodder)
 
-.. _bug-fixes-37:
+.. _bug-fixes-38:
 
 Bug Fixes
 ---------
@@ -3155,7 +3330,7 @@ Bug Fixes
   prior recording a new dataset state. Fixes #4967
   `#6795 <https://github.com/datalad/datalad/pull/6795>`__ (by @mih)
 
-.. _documentation-16:
+.. _documentation-17:
 
 Documentation
 -------------
@@ -3169,7 +3344,7 @@ Documentation
   ``addurls``. `#6684 <https://github.com/datalad/datalad/pull/6684>`__
   (by @jdkent)
 
-.. _internal-24:
+.. _internal-25:
 
 Internal
 --------
@@ -3777,7 +3952,7 @@ Deprecations and removals
   commands. `#6564 <https://github.com/datalad/datalad/pull/6564>`__ (by
   @mih)
 
-.. _bug-fixes-38:
+.. _bug-fixes-39:
 
 Bug Fixes
 ---------
@@ -3898,7 +4073,7 @@ Bug Fixes
   `#6603 <https://github.com/datalad/datalad/pull/6603>`__ (by
   @yarikoptic)
 
-.. _documentation-17:
+.. _documentation-18:
 
 Documentation
 -------------
@@ -3958,7 +4133,7 @@ Documentation
   now `#6436 <https://github.com/datalad/datalad/pull/6436>`__ (by
   @yarikoptic)
 
-.. _internal-25:
+.. _internal-26:
 
 Internal
 --------
@@ -4069,7 +4244,7 @@ Internal
   previous implementations.
   `#6591 <https://github.com/datalad/datalad/pull/6591>`__ (by @mih)
 
-.. _tests-34:
+.. _tests-35:
 
 Tests
 -----
@@ -4315,7 +4490,7 @@ Bug Fix
   `#6140 <https://github.com/datalad/datalad/pull/6140>`__
   (`@bpoldrack <https://github.com/bpoldrack>`__)
 
-.. _tests-35:
+.. _tests-36:
 
 Tests
 -----
@@ -4387,7 +4562,7 @@ Pushed to ``maint``
 - CI: Enable new codecov uploader in Appveyor CI
   (`@adswa <https://github.com/adswa>`__)
 
-.. _internal-26:
+.. _internal-27:
 
 Internal
 --------
@@ -4403,7 +4578,7 @@ Internal
   `#6072 <https://github.com/datalad/datalad/pull/6072>`__
   (`@jwodder <https://github.com/jwodder>`__)
 
-.. _documentation-18:
+.. _documentation-19:
 
 Documentation
 -------------
@@ -4412,7 +4587,7 @@ Documentation
   `#6065 <https://github.com/datalad/datalad/pull/6065>`__
   (`@mih <https://github.com/mih>`__)
 
-.. _tests-36:
+.. _tests-37:
 
 Tests
 -----
@@ -4481,7 +4656,7 @@ Bug Fix
   `#6007 <https://github.com/datalad/datalad/pull/6007>`__
   (`@mih <https://github.com/mih>`__)
 
-.. _tests-37:
+.. _tests-38:
 
 Tests
 -----
@@ -4543,7 +4718,7 @@ Pushed to ``maint``
 - Discontinue testing of hirni extension
   (`@mih <https://github.com/mih>`__)
 
-.. _internal-27:
+.. _internal-28:
 
 Internal
 --------
@@ -4552,7 +4727,7 @@ Internal
   `#5980 <https://github.com/datalad/datalad/pull/5980>`__
   (`@jwodder <https://github.com/jwodder>`__)
 
-.. _documentation-19:
+.. _documentation-20:
 
 Documentation
 -------------
@@ -4561,7 +4736,7 @@ Documentation
   `#5998 <https://github.com/datalad/datalad/pull/5998>`__
   (`@mih <https://github.com/mih>`__)
 
-.. _tests-38:
+.. _tests-39:
 
 Tests
 -----
@@ -4915,7 +5090,7 @@ Fixes
   ``annex get`` and ``annex copy`` calls.
   (`#5904 <https://github.com/datalad/datalad/issues/5904>`__)
 
-.. _tests-39:
+.. _tests-40:
 
 Tests
 -----
@@ -4986,7 +5161,7 @@ Pushed to ``maint``
 - RF(BF?)+DOC: provide User-Agent to entire session headers + use those
   if provided (`@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _internal-28:
+.. _internal-29:
 
 Internal
 --------
@@ -5007,7 +5182,7 @@ Internal
   (`@adswa <https://github.com/adswa>`__
   `@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-40:
+.. _tests-41:
 
 Tests
 -----
@@ -5076,7 +5251,7 @@ Bug Fix
   `#5776 <https://github.com/datalad/datalad/pull/5776>`__
   (s.heunis@fz-juelich.de)
 
-.. _internal-29:
+.. _internal-30:
 
 Internal
 --------
@@ -5088,7 +5263,7 @@ Internal
   available `#5818 <https://github.com/datalad/datalad/pull/5818>`__
   (`@yarikoptic <https://github.com/yarikoptic>`__)
 
-.. _tests-41:
+.. _tests-42:
 
 Tests
 -----
@@ -5116,7 +5291,7 @@ Authors: 4
 0.14.6 (Sun Jun 27 2021)
 ========================
 
-.. _internal-30:
+.. _internal-31:
 
 Internal
 --------
@@ -5226,7 +5401,7 @@ Pushed to ``maint``
 
 - MNT: Post-release dance (`@kyleam <https://github.com/kyleam>`__)
 
-.. _internal-31:
+.. _internal-32:
 
 Internal
 --------
@@ -5239,7 +5414,7 @@ Internal
   `#5649 <https://github.com/datalad/datalad/pull/5649>`__
   (`@kyleam <https://github.com/kyleam>`__)
 
-.. _tests-42:
+.. _tests-43:
 
 Tests
 -----

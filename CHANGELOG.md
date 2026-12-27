@@ -1,4 +1,152 @@
 
+<a id='changelog-1.8.1'></a>
+# 1.8.1 (2026-12-26)
+
+## 🐛 Bug Fixes
+
+- Close a subprocess's stdout/stderr pipes as soon as the reader thread sees
+  EOF, so a consumer that stops reading early (e.g. `GitRepo.is_with_annex()`)
+  no longer leaks file descriptors until garbage collection.  Fixes
+  [#7932](https://github.com/datalad/datalad/issues/7932) via
+  [PR #7971](https://github.com/datalad/datalad/pull/7971)
+  (by [@syahra712](https://github.com/syahra712))
+
+- `LineSplitter` no longer reports an extra empty line when a `"\r\n"` line
+  ending is split between two chunks of subprocess output, which could
+  shift `BatchedCommand` replies by one.  Via
+  [PR #7989](https://github.com/datalad/datalad/pull/7989)
+  (by [@syahra712](https://github.com/syahra712))
+
+- On Windows, `clone` from a local RIA store (`ria+file:///C:/...`) no
+  longer fails in `git annex init` with `"/C:/..." is not absolute`: URLs
+  keep the drive letter's colon unescaped.
+  ([PR #7993](https://github.com/datalad/datalad/pull/7993))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- Files in a tarball containing symlinks or hard links can again be
+  retrieved from the `datalad-archives` special remote on filesystems
+  without links, such as VFAT, with 7-Zip 21 or later: the links are
+  extracted as copies of their targets.
+  ([PR #7994](https://github.com/datalad/datalad/pull/7994))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- A provider config whose `url_re` (or `failure_re`/`success_re`) is written
+  as a multi-line value starting on the next line no longer matches every
+  URL: the empty patterns such values produce are now dropped.  Via
+  [PR #7995](https://github.com/datalad/datalad/pull/7995)
+  (by [@syahra712](https://github.com/syahra712))
+
+- `EnsureBool` now accepts `bytes` labels such as `b"yes"` or `b"off"`,
+  as its type check always allowed, instead of raising `ValueError`.  Via
+  [PR #7998](https://github.com/datalad/datalad/pull/7998)
+  (by [@syahra712](https://github.com/syahra712))
+
+- `datalad.support.json_py.load` now honors an explicit `compressed` argument when
+  it re-reads a file to repair its content, instead of guessing from the file
+  name.  Via [PR #8000](https://github.com/datalad/datalad/pull/8000)
+  (by [@syahra712](https://github.com/syahra712))
+
+- `datalad create-sibling` no longer leaks the current date into the
+  git-annex branch of a dataset created with `--fake-dates`: the sibling's
+  `git annex init` now uses fake dates too.
+  ([PR #8006](https://github.com/datalad/datalad/pull/8006))
+  (by [@bpinsard](https://github.com/bpinsard))
+
+- `datalad.support.json_py.dump` no longer fails with `FileNotFoundError` when
+  given a file name without a directory part, such as `dump(obj, "x.json")`.
+  Via [PR #8010](https://github.com/datalad/datalad/pull/8010)
+  (by [@syahra712](https://github.com/syahra712))
+
+- SSH connections to a non-default port, such as an SSH tunnel to a RIA store, no longer fall back to
+  port 22 and prompt for a password when the shared connection was closed meanwhile, e.g. by a concurrent
+  transfer. Port, identity file and IP version are now passed on every call.
+  ([PR #8011](https://github.com/datalad/datalad/pull/8011))
+  (by [@bpinsard](https://github.com/bpinsard))
+
+## 📝 Documentation
+
+- Guidance for AI coding assistants moves from `CLAUDE.md` to `AGENTS.md`,
+  read by most of them, and requires every pull request to include its own
+  `changelog.d/pr-NUMBER.md` fragment.
+  ([PR #7990](https://github.com/datalad/datalad/pull/7990))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+## 🏠 Internal
+
+- The cron-only minimum-Git CI job builds on `ubuntu-24.04`, since Git 2.31.0
+  no longer compiles against `ubuntu-latest`'s libcurl.
+  ([PR #7983](https://github.com/datalad/datalad/pull/7983))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- The CI `Run tests` step is bounded at 90 minutes, so a deadlocked test fails
+  the job promptly instead of running into GitHub's 6h default.  `--fail-slow`
+  cannot catch that case, since it only judges a test that returned.  pytest's
+  `faulthandler_timeout` is also enabled, dumping every thread's stack after
+  600s so that such a hang is diagnosable from the job log -- including on
+  Windows, where `signal_timeout()` is a no-op for lack of `SIGALRM`.
+  ([PR #7983](https://github.com/datalad/datalad/pull/7983))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- The benchmarks CI job compares the PR's own benchmarks, including newly
+  added ones, against its merge target, and posts a short summary of
+  significantly slower or faster benchmarks to the PR, also for PRs from forks.
+  ([PR #7992](https://github.com/datalad/datalad/pull/7992))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- The "Extensions" CI workflow tests `datalad-container` with Docker's
+  classic image store, since its docker adapter does not support the
+  containerd image store, the default of Docker 29, yet.
+  ([PR #7996](https://github.com/datalad/datalad/pull/7996))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- The benchmark suite runs again with current `asv`, which now has to be used
+  with `asv-runner` 0.3.1 or later, and without `datalad-deprecated`
+  installed, skipping the `ls` benchmarks in that case.
+  ([PR #8001](https://github.com/datalad/datalad/pull/8001))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- The `typing` CI job passes again with mypy 2.5.0, after annotating the
+  submodule records built when saving new subdatasets.
+  ([PR #8023](https://github.com/datalad/datalad/pull/8023))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- The release workflow no longer fails on the changelog fragment of
+  [PR #8001](https://github.com/datalad/datalad/pull/8001), which was named
+  after an issue instead of the PR.
+  ([PR #8025](https://github.com/datalad/datalad/pull/8025))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+## 🏎 Performance
+
+- `GitRepo.get_submodules_()`, and thus `datalad subdatasets` given paths,
+  matches subdataset paths against the path constraints about 3-4x faster,
+  which helps in datasets with many subdatasets.
+  ([PR #7986](https://github.com/datalad/datalad/pull/7986))
+  (by [@dexhunter](https://github.com/dexhunter))
+
+## 🧪 Tests
+
+- `test_producer_future_key` no longer expects `ProducerConsumer` to preserve
+  the producer's order when running more than one job, which it has never
+  promised.
+  ([PR #7983](https://github.com/datalad/datalad/pull/7983))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- `test_binary_data` generates its binary payload locally instead of
+  downloading a github blob page, which served HTML rather than binary data
+  and made the test fail whenever github returned a 5xx.  It is also split
+  into `test_binary_data_ssh` and `test_binary_data_local`, so the local
+  variant runs when SSH tests are disabled.
+  ([PR #7983](https://github.com/datalad/datalad/pull/7983))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- `test_get_open_files` waits for the terminated child process to exit before
+  checking that no files are reported open, so it no longer fails on
+  single-CPU systems.
+  Fixes [#7985](https://github.com/datalad/datalad/issues/7985) via
+  [PR #7987](https://github.com/datalad/datalad/pull/7987)
+  (by [@sanvila](https://github.com/sanvila))
+
 <a id='changelog-1.8.0'></a>
 # 1.8.0 (2026-11-03)
 
