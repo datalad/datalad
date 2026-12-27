@@ -1,4 +1,58 @@
 
+<a id='changelog-1.9.0'></a>
+# 1.9.0 (2026-12-27)
+
+## 🚀 Enhancements and New Features
+
+- Shell completion now offers sibling names (e.g. `push --to`, `update -s`),
+  branches and tags (e.g. `diff --from`), procedures (`create -c`,
+  `run-procedure`), only directories for `-d`/`-C`, and choices of more
+  options (e.g. `--reckless`, `-f`).
+  ([PR #7984](https://github.com/datalad/datalad/pull/7984))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- `datalad diff -p|--patch[=GIT-DIFF-OPTIONS]` shows content changes across a dataset hierarchy as one
+  patch, by running `git diff` in every dataset; annexed content is looked up via `git annex diffdriver`.
+  Fixes [#2160](https://github.com/datalad/datalad/issues/2160) via
+  [PR #8014](https://github.com/datalad/datalad/pull/8014)
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+## 🐛 Bug Fixes
+
+- Shell completion no longer fails for a value with a not yet closed quote
+  (`datalad push --to "ori<TAB>`). `datalad shell-completion` now prints the
+  shell code of argcomplete itself (>= 3.0.0 is required), which completes
+  natively in zsh. The workaround for `--option=VALUE` completion is used only
+  with argcomplete < 3.8.0.
+  ([PR #8003](https://github.com/datalad/datalad/pull/8003))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- `get_open_files()` (used for lock files and by `rmtree` checks) no longer
+  crashes with `ValueError` when psutil reports no working directory for a
+  process, as could happen when running as root.
+  ([PR #8029](https://github.com/datalad/datalad/pull/8029))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+## 🏠 Internal
+
+- The release workflow sets `allow-unsafe-pr-checkout`, to try to get past
+  GitHub's default block of `pull_request_target`.
+  ([PR #8028](https://github.com/datalad/datalad/pull/8028))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+- The "Add changelog.d snippet" workflow runs only when a maintainer adds the
+  `CHANGELOG-missing` label to a PR from a branch of this repository.
+  ([PR #8030](https://github.com/datalad/datalad/pull/8030))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
+## 🧪 Tests
+
+- Test sessions use SSH control sockets of their own and stop their SSH
+  connections on exit, so parallel (`pytest -n`) workers no longer close each
+  other's connections, which made `test_GitRepo_ssh_push` fail.
+  ([PR #8027](https://github.com/datalad/datalad/pull/8027))
+  (by [@yarikoptic](https://github.com/yarikoptic))
+
 <a id='changelog-1.8.1'></a>
 # 1.8.1 (2026-12-26)
 
