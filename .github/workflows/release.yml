@@ -1,33 +1,58 @@
 name: Auto-release on PR merge
 
 on:
-  # This action should be run in workflows triggered by `pull_request_target`
-  # (not by regular `pull_request`!)
-  pull_request_target:
+  # Run on the push that merging a PR makes, not on `pull_request_target`:
+  # GitHub blocks `pull_request_target` in public repositories by default,
+  # so those runs ended in "startup_failure".  The "Find the merged PR" step
+  # below releases only for a merged PR that has the "release" label.
+  push:
     branches:
       # Create a release whenever a PR is merged into one of these branches:
       - maint
       # for MAJOR.MINOR.0 releases, once maint is merged into master
       - master
-    types:
-      - closed
   # Allow manually triggering a release via a "Run workflow" button on the
   # workflow's page:
   workflow_dispatch:
 
+# Never release twice at once (e.g. a merge into master racing the
+# fast-forward of maint)
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
-    # Only run for manual runs or merged PRs with the "release" label:
-    if: >
-      github.event_name == 'workflow_dispatch'
-         || (github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'release'))
+    if: github.repository == 'datalad/datalad'
     env:
-      # pull_request_target runs (and by default checks out) the default
-      # branch (maint) whichever branch the PR was merged into, so name the
-      # branch to release explicitly
-      RELEASE_BRANCH: ${{ github.event.pull_request.base.ref || github.ref_name }}
+      RELEASE_BRANCH: ${{ github.ref_name }}
     steps:
+      - name: Find the merged PR
+        id: pr
+        if: github.event_name == 'push'
+        run: |
+          # The PR whose merge (or squash, or the last commit of a rebase)
+          # made the pushed commit.  Other pushes, e.g. maint fast-forwarded
+          # to a release, have no such PR and release nothing.
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq "[.[] | select(.merged_at != null
+                               and .base.ref == \"$RELEASE_BRANCH\"
+                               and .merge_commit_sha == \"$GITHUB_SHA\")]
+                  | first")
+          if [ -z "$pr" ] || [ "$pr" = null ]; then
+            echo "No PR was merged as $GITHUB_SHA; nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          elif jq -e '[.labels[].name] | index("release")' <<<"$pr" >/dev/null; then
+            echo "PR #$(jq .number <<<"$pr") has the 'release' label; releasing."
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "PR #$(jq .number <<<"$pr") lacks the 'release' label; nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Checkout source
         uses: actions/checkout@v7
         with:
