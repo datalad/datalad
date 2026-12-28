@@ -316,6 +316,10 @@ def test_url_samples():
     _check_ri('http://[1fff:0:a88:85a3::ac1f]:8001/index.html', URL,
               scheme='http', netloc='[1fff:0:a88:85a3::ac1f]:8001',
               hostname='1fff:0:a88:85a3::ac1f', port=8001, path='/index.html')
+    _check_ri('ssh://user:pw@[1fff:0:a88:85a3::ac1f]:2222/path', URL,
+              scheme='ssh', netloc='user:pw@[1fff:0:a88:85a3::ac1f]:2222',
+              hostname='1fff:0:a88:85a3::ac1f', port=2222, username='user',
+              password='pw', path='/path')
     _check_ri("file:///path/sp1", URL, localpath='/path/sp1', scheme='file', path='/path/sp1')
     # we don't do any magical comprehension for home paths/drives for windows
     # of file:// urls, thus leaving /~ and /c: for now:

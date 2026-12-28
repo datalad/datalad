@@ -669,13 +669,13 @@ class URL(RI):
             netloc += ':' + fields['password']
         if netloc:
             netloc += '@'
-        netloc += fields['hostname']
+        if fields['port'] and fields['hostname'].count(':') >= 2:
+            # ipv6 -- need to enclose in [], after any user:password@
+            netloc += '[%s]' % fields['hostname']
+        else:
+            netloc += fields['hostname']
         if fields['port']:
-            if fields['hostname'].count(':') >= 2:
-                # ipv6 -- need to enclose in []
-                netloc = '[%s]:%s' % (netloc, fields['port'])
-            else:
-                netloc += ':%s' % fields['port']
+            netloc += ':%s' % fields['port']
 
         pr_fields = {
             f: fields[f]
