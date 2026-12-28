@@ -58,6 +58,8 @@ def test_get_flexible_source_candidates():
     eq_(f('../r', '.'), ['../r'])
     eq_(f('../r', 'ssh://host/path'), ['ssh://host/r'])
     eq_(f('sub', 'ssh://host/path'), ['ssh://host/path/sub'])
+    eq_(f('sub', 'ssh://user@[fd00::5]:2222/srv/ds'),
+        ['ssh://user@[fd00::5]:2222/srv/ds/sub'])
     eq_(f('../r', 'http://e.c/p'), ['http://e.c/r', 'http://e.c/r/.git'])
     eq_(f('sub', 'http://e.c/p'), ['http://e.c/p/sub', 'http://e.c/p/sub/.git'])
 
