@@ -697,7 +697,10 @@ def format_command(dset, command, **kwds):
         io_val = kwds.pop(name, None)
         if not isinstance(io_val, GlobbedPaths):
             io_val = GlobbedPaths(io_val, pwd=kwds.get("pwd"))
-        kwds[name] = list(map(quote_cmdlinearg, io_val.expand(dot=False)))
+        # "." is left out when other paths are listed, but must not leave the
+        # placeholder empty when it is all there is (gh-7909)
+        paths = io_val.expand(dot=False) or io_val.expand()
+        kwds[name] = list(map(quote_cmdlinearg, paths))
     return sfmt.format(command, **kwds)
 
 
