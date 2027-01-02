@@ -10,6 +10,7 @@
 
 """
 
+import json
 import logging
 import re
 from contextlib import contextmanager
@@ -56,6 +57,7 @@ from datalad.utils import (
 from ..base import Interface
 from ..results import get_status_dict
 from ..utils import (
+    _render_result_json,
     discover_dataset_trace_to_targets,
     handle_dirty_dataset,
 )
@@ -576,3 +578,44 @@ def test_custom_result_summary_renderer():
         list(CustomSummary().__call__("arg"))
     finally:
         del CustomSummary.custom_result_summary_renderer_pass_summary
+
+
+def test_render_result_json():
+    res = {
+        'action': 'test',
+        'status': 'ok',
+        'log': 'details',
+        'er': 'value',
+        '': 'empty',
+        'logger': lgr,
+    }
+    expected = {
+        'action': 'test',
+        'status': 'ok',
+        'log': 'details',
+        'er': 'value',
+        '': 'empty',
+    }
+    for prettyprint in (False, True):
+        with swallow_outputs() as cmo:
+            _render_result_json(res, prettyprint)
+            out = cmo.out
+        assert_dict_equal(json.loads(out), expected)
+        if prettyprint:
+            assert_in('\n  "log": "details"', out)
+
+    with swallow_outputs() as cmo:
+        _render_result_json({1: 'val'}, False)
+        out = cmo.out
+    assert_dict_equal(json.loads(out), {'1': 'val'})
+
+    def yield_with_log(_number):
+        yield dict(res)
+
+    for renderer in ('json', 'json_pp'):
+        with swallow_outputs() as cmo:
+            TestUtils()(1, result_fn=yield_with_log, result_renderer=renderer)
+            out = cmo.out
+        assert_dict_equal(json.loads(out), expected)
+        if renderer == 'json_pp':
+            assert_in('\n  "log": "details"', out)
